@@ -124,8 +124,9 @@ micto-docs-template/
 │   ├── cli.ts                        # CLI entrypoint
 │   ├── commands/                     # init, add, build, lint, doctor, sync, list
 │   └── core/                         # manifest, config, tex-patcher, linter, latex-runner, scaffold
-├── AGENTS.md                         # Always-on Antigravity workspace rules
-├── .agents/skills/                   # 5 progressive-disclosure MICTO Agent Skills
+├── AGENTS.md                         # Maintainer rules for developing this CLI & kit repo
+├── .agents/skills/                   # Maintainer skills (template maintenance & CLI release)
+├── kit/agents/                       # End-user AGENTS.md + 5 MICTO skills copied by micto init/sync
 ├── assets/                           # Official header.png & footer.png
 ├── styles/micto-doc.sty              # Unified LaTeX style package
 ├── templates/

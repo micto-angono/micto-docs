@@ -134,12 +134,12 @@ export async function scaffoldWorkspace(
   // 2. Copy AI agent rules & skills if enabled
   if (options.includeAgents) {
     await fsp.copyFile(
-      path.join(kitRoot, 'AGENTS.md'),
+      path.join(kitRoot, 'kit', 'agents', 'AGENTS.md'),
       path.join(targetDir, 'AGENTS.md')
     );
     await copyDirectory(
-      path.join(kitRoot, '.agents'),
-      path.join(targetDir, '.agents')
+      path.join(kitRoot, 'kit', 'agents', 'skills'),
+      path.join(targetDir, '.agents', 'skills')
     );
   }
 
@@ -383,7 +383,7 @@ export async function syncWorkspace(
         label: 'AGENTS.md',
         run: () =>
           fsp.copyFile(
-            path.join(kitRoot, 'AGENTS.md'),
+            path.join(kitRoot, 'kit', 'agents', 'AGENTS.md'),
             path.join(options.workspaceRoot, 'AGENTS.md')
           )
       },
@@ -391,8 +391,8 @@ export async function syncWorkspace(
         label: '.agents/skills/',
         run: () =>
           copyDirectory(
-            path.join(kitRoot, '.agents'),
-            path.join(options.workspaceRoot, '.agents')
+            path.join(kitRoot, 'kit', 'agents', 'skills'),
+            path.join(options.workspaceRoot, '.agents', 'skills')
           )
       }
     );

@@ -34,10 +34,10 @@ If a requested document does not fit one of the 10 templates verbatim (e.g., Dat
 Never overwrite master templates in `templates/`. Create a working folder under `docs/<slug>/`:
 
 ```powershell
-.\scripts\new-doc.ps1 -Template proposal -Name bpls-gateway-upgrade
+micto add proposal bpls-gateway-upgrade
 ```
 
-Supported `-Template` aliases: `letter`, `plan`, `research`, `doc`, `proposal`, `memo`, `brief`, `incident`, `minutes`, `tor`.
+Supported template IDs: `letter`, `plan`, `research`, `doc`, `proposal`, `memo`, `brief`, `incident`, `minutes`, `tor` (run `micto list` to view all templates and presets).
 
 ## 3. Gather Missing Facts Before Drafting
 
@@ -56,12 +56,13 @@ Read [LGU & MICTO Conventions](./references/lgu-conventions.md) for Philippine L
 4. Run a final pass using `anti-ai-writing` to strip AI clichés, filler, and repetitive cadence.
 5. Delete all `\note{...}` template instructions before final build.
 
-## 5. Compile and Inspect
+## 5. Lint, Compile, and Inspect
 
-Run the build script (which executes `pdflatex` twice so TikZ letterhead overlays, TOC, and `Page X of Y` settle):
+Check for leftover `\note{...}` guide notes, `[TBD: ...]`, and unfilled placeholders, then compile (runs `pdflatex` twice so TikZ letterhead overlays, TOC, and `Page X of Y` settle):
 
 ```powershell
-.\scripts\build.ps1 -File docs\<slug>\main.tex
+micto lint docs/<slug>/main.tex
+micto build docs/<slug>/main.tex --clean
 ```
 
 Verify:

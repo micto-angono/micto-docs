@@ -280,12 +280,12 @@ async function scaffoldWorkspace(options) {
   await copyDirectory(path4.join(kitRoot, "styles"), path4.join(targetDir, "styles"));
   if (options.includeAgents) {
     await fsp.copyFile(
-      path4.join(kitRoot, "AGENTS.md"),
+      path4.join(kitRoot, "kit", "agents", "AGENTS.md"),
       path4.join(targetDir, "AGENTS.md")
     );
     await copyDirectory(
-      path4.join(kitRoot, ".agents"),
-      path4.join(targetDir, ".agents")
+      path4.join(kitRoot, "kit", "agents", "skills"),
+      path4.join(targetDir, ".agents", "skills")
     );
   }
   const config = {
@@ -456,15 +456,15 @@ async function syncWorkspace(options) {
       {
         label: "AGENTS.md",
         run: () => fsp.copyFile(
-          path4.join(kitRoot, "AGENTS.md"),
+          path4.join(kitRoot, "kit", "agents", "AGENTS.md"),
           path4.join(options.workspaceRoot, "AGENTS.md")
         )
       },
       {
         label: ".agents/skills/",
         run: () => copyDirectory(
-          path4.join(kitRoot, ".agents"),
-          path4.join(options.workspaceRoot, ".agents")
+          path4.join(kitRoot, "kit", "agents", "skills"),
+          path4.join(options.workspaceRoot, ".agents", "skills")
         )
       }
     );

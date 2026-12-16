@@ -7,7 +7,7 @@ const __dirname = path.dirname(__filename);
 
 /**
  * Resolves the root directory of the installed micto-docs package,
- * containing templates/, styles/, assets/, AGENTS.md, and .agents/.
+ * containing templates/, styles/, assets/, and kit/agents/.
  */
 export function getKitRoot(): string {
   const candidates = [

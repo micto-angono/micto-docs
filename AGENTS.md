@@ -1,26 +1,26 @@
 ---
-description: Workspace rules for MICTO Angono LGU official LaTeX documentation, correspondence, proposals, and technical reports.
+description: Maintainer rules for developing, testing, and releasing the micto-docs CLI and MICTO Angono LGU LaTeX template kit.
 ---
 
-# MICTO Angono LGU Documentation Workspace Rules
+# micto-docs Repository Maintainer Rules
 
-You are operating inside the **Municipal Information and Communication Technology Office (MICTO)** documentation kit for the **Municipality of Angono, Province of Rizal**.
+You are working on the **source repository** for the `micto-docs` CLI and LaTeX documentation kit (`github:micto-angono/micto-docs`), NOT inside a generated end-user document workspace.
 
-## Institutional Identity
-- **Agency:** Municipal Information and Communication Technology Office (MICTO)
-- **LGU:** Municipality of Angono, Province of Rizal, Republic of the Philippines
-- **Address:** M.L. Quezon Avenue, Brgy. San Isidro, Angono, Rizal
-- **Contact:** Tel. No. 8539-2350, Local 1000 | E-mail: `mis@angono.gov.ph` | Website: `www.angono.gov.ph`
-- **Official Assets:** `assets/header.png` and `assets/footer.png` (loaded automatically by `styles/micto-doc.sty`)
+## Repository Boundaries
+- **CLI source (`src/`):** TypeScript (ESM, strict mode, Node >= 20). Always use `.js` extensions on relative imports (e.g., `import { getKitRoot } from './paths.js';`).
+- **Prebuilt CLI bundle (`dist/cli.js`):** Committed to Git so `npm install -g github:micto-angono/micto-docs` and `npx github:micto-angono/micto-docs` work directly without compiling on the user's machine.
+- **Shipped kit payload (`templates/`, `styles/`, `assets/`, `kit/agents/`):** Packaged via `"files"` in `package.json` and copied into user workspaces by `micto init` and `micto sync`.
+- **End-user agent rules & skills live in `kit/agents/`:** Never place end-user document-drafting skills in root `.agents/`. Root `AGENTS.md` and `.agents/skills/` are strictly for maintainers of this repo.
 
-## Mandatory Workflow for Every Document
-1. **Never edit files inside `templates/` directly** unless the user explicitly asks to update a master template. Always scaffold a new document into `docs/<document-slug>/` using `scripts/new-doc.ps1` or by copying the selected template.
-2. **Always use `styles/micto-doc.sty`** so official MICTO letterhead, footer, typography, and spacing stay consistent across every deliverable.
-3. **Remove all guide notes and bracketed placeholders** (`\note{...}`, `[placeholder]`) before finalizing a deliverable. If real facts, names, dates, or figures are missing, ask the user or mark them clearly with `[TBD: ...]` in drafts—never fabricate LGU officials, ordinance numbers, budget amounts, IP addresses, or citations.
-4. **Apply the specialized workspace skills** in `.agents/skills/`:
-   - `micto-doc-authoring` — selecting the right template, scaffolding, and LGU conventions
-   - `micto-latex-formatting` — `micto-doc.sty` macros, tables, TikZ diagrams, and PDF verification
-   - `micto-writing-style` — institutional LGU tone, clarity, and structure
-   - `anti-ai-writing` — removing LLM clichés, synthetic rhythm, and fluff before final build
-   - `micto-citations-references` — APA 7th references, Philippine legal citations, and zero-fabrication checks
-5. **Compile and verify:** Build with `scripts/build.ps1` (runs `pdflatex` twice so TikZ letterhead overlays, Table of Contents, and `Page X of Y` resolve cleanly). Confirm zero LaTeX errors and inspect rendered pages when layout changes are non-trivial.
+## Packaging & Build Invariants
+1. **Never add `prepare`, `prepack`, `build`, `preinstall`, `install`, or `postinstall` scripts to `package.json`.** npm's `pacote` runs a child `npm install` for git dependencies whenever any of those script names exist, which fails under `npm install -g` on modern npm because `npm_config_global=true` leaks into the child process. Always use `"bundle": "tsup"`.
+2. **Always rebuild `dist/cli.js` after any edit under `src/`:**
+   ```powershell
+   npm run typecheck
+   npm run bundle
+   ```
+3. **Keep `package.json` `"version"` and `templates/manifest.json` `"version"` in sync** when cutting a release.
+
+## Maintainer Skills (`.agents/skills/`)
+- `micto-template-maintenance` — adding or editing master `.tex` templates, `templates/manifest.json`, `styles/micto-doc.sty`, and verifying `tex-patcher.ts` / `linter.ts` + 2-pass `pdflatex` builds.
+- `micto-cli-release` — version bumping, rebuilding `dist/cli.js`, verifying `npm pack --dry-run`, running CLI smoke tests (`init`, `add`, `lint`, `sync`, `doctor`), and releasing to GitHub.

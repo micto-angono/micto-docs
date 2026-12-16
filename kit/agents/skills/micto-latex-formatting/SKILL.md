@@ -24,7 +24,7 @@ See [Style Package Reference](./references/style-reference.md) for the complete 
 - Never manually insert `header.png` or `footer.png` inside the document body—`micto-doc.sty` overlays them automatically at exact page coordinates (`5mm` top/bottom margin, `196mm` width) so body margins stay undisturbed.
 - Set `\mictodoccode{MICTO-XXX-YYYY-NNN}` in the preamble to print the document control code cleanly at bottom-left above the footer.
 - On 1-page letters or memos, place `\thispagestyle{mictocover}` right after `\begin{document}` to hide `Page 1 of 1` while keeping the official header and footer. Remove it if the document runs onto page 2.
-- Always compile **twice** (`scripts/build.ps1` does this automatically) so TikZ overlays and `Page X of Y` settle into place.
+- Always compile **twice** (`micto build` does this automatically) so TikZ overlays and `Page X of Y` settle into place.
 
 ## 3. Tables, Figures, and Callouts
 - **APA-style captions:** Place table captions *above* the table (`\caption{...}\label{tab:...}`) and figure captions *above* the figure (matching `main.tex` and `micto-doc.sty` setup).

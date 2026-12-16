@@ -15,8 +15,7 @@
     "templates",
     "styles",
     "assets",
-    "AGENTS.md",
-    ".agents",
+    "kit",
     "README.md"
   ],
   "scripts": {
