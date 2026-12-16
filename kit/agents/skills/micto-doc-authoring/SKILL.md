@@ -62,10 +62,11 @@ Check for leftover `\note{...}` guide notes, `[TBD: ...]`, and unfilled placehol
 
 ```powershell
 micto lint docs/<slug>/main.tex
-micto build docs/<slug>/main.tex --clean
+micto build docs/<slug>/main.tex --clean          # builds PDF + editable Word (.docx)
+micto build docs/<slug>/main.tex --clean --no-docx # PDF only
 
-# Optional: export to Word (.docx)
-micto export docs/<slug>/main.tex          # native editable Word (.docx — real text, tables & MICTO header/footer)
+# Optional: export Word standalone or exact 1:1 visual pages
+micto export docs/<slug>/main.tex          # editable Word (.docx) without running pdflatex
 micto export docs/<slug>/main.tex --exact  # exact 1:1 visual pages (300 DPI, non-editable)
 ```
 

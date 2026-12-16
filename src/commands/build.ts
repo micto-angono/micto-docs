@@ -3,6 +3,7 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { compileTexFile } from '../core/latex-runner.js';
 import { findWorkspaceTexFiles } from '../core/linter.js';
+import { convertTexToNativeDocx } from '../core/native-docx.js';
 import { findWorkspaceRoot, getKitRoot } from '../core/paths.js';
 
 export interface BuildCommandOptions {
@@ -10,13 +11,16 @@ export interface BuildCommandOptions {
   clean?: boolean;
   passes?: string;
   watch?: boolean;
+  docx?: boolean;
 }
 
 async function compileOne(
   texFile: string,
   stylesDir: string,
+  assetsDir: string,
   passes: number,
-  clean: boolean
+  clean: boolean,
+  includeDocx: boolean
 ): Promise<boolean> {
   const relFile = path.relative(process.cwd(), texFile) || texFile;
   console.log(pc.bold(`Building ${relFile}...`));
@@ -31,19 +35,44 @@ async function compileOne(
     }
   });
 
-  if (result.success) {
-    const relPdf = path.relative(process.cwd(), result.pdfPath) || result.pdfPath;
-    console.log(pc.green(`  Built successfully: ${relPdf}`));
-    return true;
+  if (!result.success) {
+    console.error(
+      pc.red(`  pdfLaTeX failed on pass ${result.passesRun} for ${relFile}:`)
+    );
+    if (result.errorExcerpt) {
+      console.error(pc.dim(result.errorExcerpt));
+    }
+    return false;
   }
 
-  console.error(
-    pc.red(`  pdfLaTeX failed on pass ${result.passesRun} for ${relFile}:`)
-  );
-  if (result.errorExcerpt) {
-    console.error(pc.dim(result.errorExcerpt));
+  const relPdf = path.relative(process.cwd(), result.pdfPath) || result.pdfPath;
+  console.log(pc.green(`  Built PDF  : ${relPdf}`));
+
+  if (includeDocx) {
+    const docxPath = path.join(
+      path.dirname(texFile),
+      `${path.basename(texFile, path.extname(texFile))}.docx`
+    );
+    try {
+      const docxResult = await convertTexToNativeDocx({
+        texPath: texFile,
+        outputPath: docxPath,
+        assetsDir,
+        stylesDir
+      });
+      const relDocx = path.relative(process.cwd(), docxResult.outputPath) || docxResult.outputPath;
+      console.log(
+        pc.green(`  Built DOCX : ${relDocx}`) +
+          pc.dim(` (editable native Word, ${docxResult.sections} section(s), ${docxResult.tables} table(s))`)
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(pc.red(`  Word (.docx) export failed for ${relFile}: ${message}`));
+      return false;
+    }
   }
-  return false;
+
+  return true;
 }
 
 export async function runBuildCommand(
@@ -51,10 +80,15 @@ export async function runBuildCommand(
   options: BuildCommandOptions
 ): Promise<void> {
   const workspaceRoot = findWorkspaceRoot();
+  const kitRoot = getKitRoot();
   const stylesDir =
     workspaceRoot && fs.existsSync(path.join(workspaceRoot, 'styles'))
       ? path.join(workspaceRoot, 'styles')
-      : path.join(getKitRoot(), 'styles');
+      : path.join(kitRoot, 'styles');
+  const assetsDir =
+    workspaceRoot && fs.existsSync(path.join(workspaceRoot, 'assets'))
+      ? path.join(workspaceRoot, 'assets')
+      : path.join(kitRoot, 'assets');
 
   const passes = options.passes ? Number(options.passes) : 2;
   if (Number.isNaN(passes) || passes < 1 || passes > 5) {
@@ -62,6 +96,7 @@ export async function runBuildCommand(
   }
 
   const clean = Boolean(options.clean);
+  const includeDocx = options.docx !== false;
 
   if (options.all || !fileArg) {
     if (!workspaceRoot) {
@@ -78,7 +113,7 @@ export async function runBuildCommand(
 
     let failures = 0;
     for (const f of files) {
-      const ok = await compileOne(f, stylesDir, passes, clean);
+      const ok = await compileOne(f, stylesDir, assetsDir, passes, clean, includeDocx);
       if (!ok) failures++;
     }
 
@@ -95,7 +130,7 @@ export async function runBuildCommand(
   }
 
   const targetFile = path.resolve(process.cwd(), fileArg);
-  const ok = await compileOne(targetFile, stylesDir, passes, clean);
+  const ok = await compileOne(targetFile, stylesDir, assetsDir, passes, clean, includeDocx);
   if (!ok) {
     process.exitCode = 1;
   }
@@ -111,7 +146,7 @@ export async function runBuildCommand(
         if (compiling) return;
         compiling = true;
         try {
-          await compileOne(targetFile, stylesDir, passes, clean);
+          await compileOne(targetFile, stylesDir, assetsDir, passes, clean, includeDocx);
         } finally {
           compiling = false;
         }

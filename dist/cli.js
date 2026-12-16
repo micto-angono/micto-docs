@@ -333,16 +333,14 @@ micto add memo server-maintenance-advisory
 # Check for leftover \\note{} or [TBD] placeholders before final export
 micto lint --all
 
-# Compile a single document (2-pass pdfLaTeX)
+# Compile a single document (2-pass pdfLaTeX PDF + editable Word .docx)
 micto build docs/<slug>/main.tex --clean
 
-# Compile all documents in docs/
+# Compile all documents in docs/ (PDF + editable .docx; add --no-docx for PDF only)
 micto build --all --clean
 
-# Export to native editable Word (.docx with MICTO letterhead/footer, editable tables & text)
+# Export Word (.docx) standalone without re-running pdfLaTeX, or --exact 1:1 visual pages
 micto export docs/<slug>/main.tex
-
-# Export to exact 1:1 pixel-identical Word (.docx, 300 DPI non-editable pages)
 micto export docs/<slug>/main.tex --exact
 
 # Sync latest styles, letterhead assets, editor preview config, and AI skills
@@ -613,8 +611,8 @@ async function runAddCommand(templateArg, nameArg, options) {
 }
 
 // src/commands/build.ts
-import fs7 from "fs";
-import path9 from "path";
+import fs8 from "fs";
+import path10 from "path";
 import pc2 from "picocolors";
 
 // src/core/latex-runner.ts
@@ -1380,129 +1378,12 @@ async function findWorkspaceTexFiles(workspaceRoot) {
   return found.sort();
 }
 
-// src/commands/build.ts
-async function compileOne(texFile, stylesDir, passes, clean) {
-  const relFile = path9.relative(process.cwd(), texFile) || texFile;
-  console.log(pc2.bold(`Building ${relFile}...`));
-  const result = await compileTexFile({
-    texFile,
-    stylesDir,
-    passes,
-    clean,
-    onPass(pass, total) {
-      console.log(pc2.dim(`  [Pass ${pass}/${total}] pdflatex ${path9.basename(texFile)}`));
-    }
-  });
-  if (result.success) {
-    const relPdf = path9.relative(process.cwd(), result.pdfPath) || result.pdfPath;
-    console.log(pc2.green(`  Built successfully: ${relPdf}`));
-    return true;
-  }
-  console.error(
-    pc2.red(`  pdfLaTeX failed on pass ${result.passesRun} for ${relFile}:`)
-  );
-  if (result.errorExcerpt) {
-    console.error(pc2.dim(result.errorExcerpt));
-  }
-  return false;
-}
-async function runBuildCommand(fileArg, options) {
-  const workspaceRoot = findWorkspaceRoot();
-  const stylesDir = workspaceRoot && fs7.existsSync(path9.join(workspaceRoot, "styles")) ? path9.join(workspaceRoot, "styles") : path9.join(getKitRoot(), "styles");
-  const passes = options.passes ? Number(options.passes) : 2;
-  if (Number.isNaN(passes) || passes < 1 || passes > 5) {
-    throw new Error(`Invalid --passes value: ${options.passes} (expected 1-5)`);
-  }
-  const clean = Boolean(options.clean);
-  if (options.all || !fileArg) {
-    if (!workspaceRoot) {
-      throw new Error(
-        'Provide a .tex file path or run "micto build --all" inside a MICTO workspace.'
-      );
-    }
-    const files = await findWorkspaceTexFiles(workspaceRoot);
-    if (files.length === 0) {
-      console.log(pc2.yellow("No .tex files found under docs/."));
-      return;
-    }
-    let failures = 0;
-    for (const f of files) {
-      const ok2 = await compileOne(f, stylesDir, passes, clean);
-      if (!ok2) failures++;
-    }
-    console.log("");
-    if (failures > 0) {
-      console.error(
-        pc2.red(`Build finished with ${failures} failure(s) out of ${files.length} document(s).`)
-      );
-      process.exitCode = 1;
-    } else {
-      console.log(pc2.green(`All ${files.length} document(s) built cleanly.`));
-    }
-    return;
-  }
-  const targetFile = path9.resolve(process.cwd(), fileArg);
-  const ok = await compileOne(targetFile, stylesDir, passes, clean);
-  if (!ok) {
-    process.exitCode = 1;
-  }
-  if (options.watch) {
-    console.log(pc2.cyan(`
-Watching ${path9.relative(process.cwd(), targetFile)} for changes (Ctrl+C to stop)...`));
-    let timer = null;
-    let compiling = false;
-    fs7.watch(targetFile, () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(async () => {
-        if (compiling) return;
-        compiling = true;
-        try {
-          await compileOne(targetFile, stylesDir, passes, clean);
-        } finally {
-          compiling = false;
-        }
-      }, 250);
-    });
-  }
-}
-
-// src/commands/doctor.ts
-import pc3 from "picocolors";
-async function runDoctorCommand() {
-  console.log(pc3.bold(`MICTO Docs CLI v${loadPackageVersion()} \u2014 Environment Check
-`));
-  console.log(`  Kit root       : ${pc3.dim(getKitRoot())}`);
-  console.log(`  Workspace root : ${pc3.dim(findWorkspaceRoot() ?? "(not inside a workspace)")}
-`);
-  const checks = await runDoctorChecks();
-  let failed = 0;
-  for (const check of checks) {
-    const icon = check.ok ? pc3.green("OK  ") : check.optional ? pc3.yellow("OPT ") : pc3.red("FAIL");
-    console.log(`  ${icon} ${pc3.bold(check.name)}: ${check.detail}`);
-    if (!check.ok && !check.optional) failed++;
-  }
-  console.log("");
-  if (failed > 0) {
-    console.error(
-      pc3.red(`${failed} check(s) failed. Install MiKTeX (Windows) or TeX Live to compile PDFs.`)
-    );
-    process.exitCode = 1;
-  } else {
-    console.log(pc3.green("Environment is ready to compile MICTO LaTeX documents."));
-  }
-}
-
-// src/commands/export.ts
-import fs9 from "fs";
-import path11 from "path";
-import pc4 from "picocolors";
-
 // src/core/native-docx.ts
 import { spawn as spawn3 } from "child_process";
-import fs8 from "fs";
+import fs7 from "fs";
 import fsp5 from "fs/promises";
 import os2 from "os";
-import path10 from "path";
+import path9 from "path";
 var COLORS = {
   MictoBlue: "3C54A5",
   MictoBlueDark: "273975",
@@ -2597,7 +2478,7 @@ function spawnSimple(command, args, cwd, env) {
   });
 }
 async function renderTikzSnippetToPng(tikzBlock, ctx) {
-  const tempDir = await fsp5.mkdtemp(path10.join(os2.tmpdir(), "micto-tikz-"));
+  const tempDir = await fsp5.mkdtemp(path9.join(os2.tmpdir(), "micto-tikz-"));
   try {
     const texSource = `\\documentclass[border=4pt]{standalone}
 \\usepackage[T1]{fontenc}
@@ -2623,7 +2504,7 @@ async function renderTikzSnippetToPng(tikzBlock, ctx) {
 ${tikzBlock}
 \\end{document}
 `;
-    const texFile = path10.join(tempDir, "diagram.tex");
+    const texFile = path9.join(tempDir, "diagram.tex");
     await fsp5.writeFile(texFile, texSource, "utf8");
     const latexCode = await spawnSimple(
       "pdflatex",
@@ -2631,15 +2512,15 @@ ${tikzBlock}
       tempDir
     );
     if (latexCode !== 0) return null;
-    const pdfPath = path10.join(tempDir, "diagram.pdf");
-    if (!fs8.existsSync(pdfPath)) return null;
+    const pdfPath = path9.join(tempDir, "diagram.pdf");
+    if (!fs7.existsSync(pdfPath)) return null;
     const ppmCode = await spawnSimple(
       "pdftoppm",
-      ["-png", "-r", "300", "-singlefile", pdfPath, path10.join(tempDir, "diagram")],
+      ["-png", "-r", "300", "-singlefile", pdfPath, path9.join(tempDir, "diagram")],
       tempDir
     );
-    const pngPath = path10.join(tempDir, "diagram.png");
-    if (ppmCode !== 0 || !fs8.existsSync(pngPath)) return null;
+    const pngPath = path9.join(tempDir, "diagram.png");
+    if (ppmCode !== 0 || !fs7.existsSync(pngPath)) return null;
     return await fsp5.readFile(pngPath);
   } catch {
     return null;
@@ -2899,15 +2780,15 @@ async function parseBodyToWordXml(bodyTex, ctx) {
               if (pathArg) {
                 const rawName = pathArg.value.trim();
                 const candidates = [
-                  path10.resolve(ctx.texDir, rawName),
-                  path10.resolve(ctx.assetsDir, rawName),
-                  path10.resolve(ctx.texDir, `${rawName}.png`),
-                  path10.resolve(ctx.assetsDir, `${rawName}.png`)
+                  path9.resolve(ctx.texDir, rawName),
+                  path9.resolve(ctx.assetsDir, rawName),
+                  path9.resolve(ctx.texDir, `${rawName}.png`),
+                  path9.resolve(ctx.assetsDir, `${rawName}.png`)
                 ];
-                const found = candidates.find((c) => fs8.existsSync(c));
+                const found = candidates.find((c) => fs7.existsSync(c));
                 if (found) {
                   const data = await fsp5.readFile(found);
-                  const ext = path10.extname(found).slice(1).toLowerCase() || "png";
+                  const ext = path9.extname(found).slice(1).toLowerCase() || "png";
                   const dims = readImageDimensions(data, ext);
                   const relId = `rIdImg${ctx.media.length + 1}`;
                   const mediaName = `figure-${ctx.figureCount}.${ext}`;
@@ -3536,9 +3417,9 @@ function buildNumberingXml() {
 </w:numbering>`;
 }
 async function convertTexToNativeDocx(options) {
-  const resolvedTex = path10.resolve(options.texPath);
-  const resolvedOut = path10.resolve(options.outputPath);
-  if (!fs8.existsSync(resolvedTex)) {
+  const resolvedTex = path9.resolve(options.texPath);
+  const resolvedOut = path9.resolve(options.outputPath);
+  if (!fs7.existsSync(resolvedTex)) {
     throw new Error(`TeX file not found: ${resolvedTex}`);
   }
   const rawTex = await fsp5.readFile(resolvedTex, "utf8");
@@ -3557,9 +3438,9 @@ async function convertTexToNativeDocx(options) {
   const contentWidthTwips = A4_WIDTH_TWIPS - marginLR * 2;
   const ctx = {
     meta,
-    texDir: path10.dirname(resolvedTex),
-    assetsDir: path10.resolve(options.assetsDir),
-    stylesDir: path10.resolve(options.stylesDir),
+    texDir: path9.dirname(resolvedTex),
+    assetsDir: path9.resolve(options.assetsDir),
+    stylesDir: path9.resolve(options.stylesDir),
     contentWidthTwips,
     sectionCount: 0,
     subsectionCount: 0,
@@ -3575,14 +3456,14 @@ async function convertTexToNativeDocx(options) {
   let headerHeightEmu = null;
   let footerHeightEmu = null;
   if (meta.letterhead) {
-    const hPath = path10.join(ctx.assetsDir, "header.png");
-    const fPath = path10.join(ctx.assetsDir, "footer.png");
-    if (fs8.existsSync(hPath)) {
+    const hPath = path9.join(ctx.assetsDir, "header.png");
+    const fPath = path9.join(ctx.assetsDir, "footer.png");
+    if (fs7.existsSync(hPath)) {
       headerPng = await fsp5.readFile(hPath);
       const dims = readImageDimensions(headerPng, "png");
       headerHeightEmu = Math.round(BANNER_WIDTH_EMU * dims.height / Math.max(1, dims.width));
     }
-    if (fs8.existsSync(fPath)) {
+    if (fs7.existsSync(fPath)) {
       footerPng = await fsp5.readFile(fPath);
       const dims = readImageDimensions(footerPng, "png");
       footerHeightEmu = Math.round(BANNER_WIDTH_EMU * dims.height / Math.max(1, dims.width));
@@ -3734,7 +3615,7 @@ ${bodyXml}
       compress: false
     });
   }
-  await fsp5.mkdir(path10.dirname(resolvedOut), { recursive: true });
+  await fsp5.mkdir(path9.dirname(resolvedOut), { recursive: true });
   await fsp5.writeFile(resolvedOut, createZipBuffer(entries));
   return {
     outputPath: resolvedOut,
@@ -3745,7 +3626,147 @@ ${bodyXml}
   };
 }
 
+// src/commands/build.ts
+async function compileOne(texFile, stylesDir, assetsDir, passes, clean, includeDocx) {
+  const relFile = path10.relative(process.cwd(), texFile) || texFile;
+  console.log(pc2.bold(`Building ${relFile}...`));
+  const result = await compileTexFile({
+    texFile,
+    stylesDir,
+    passes,
+    clean,
+    onPass(pass, total) {
+      console.log(pc2.dim(`  [Pass ${pass}/${total}] pdflatex ${path10.basename(texFile)}`));
+    }
+  });
+  if (!result.success) {
+    console.error(
+      pc2.red(`  pdfLaTeX failed on pass ${result.passesRun} for ${relFile}:`)
+    );
+    if (result.errorExcerpt) {
+      console.error(pc2.dim(result.errorExcerpt));
+    }
+    return false;
+  }
+  const relPdf = path10.relative(process.cwd(), result.pdfPath) || result.pdfPath;
+  console.log(pc2.green(`  Built PDF  : ${relPdf}`));
+  if (includeDocx) {
+    const docxPath = path10.join(
+      path10.dirname(texFile),
+      `${path10.basename(texFile, path10.extname(texFile))}.docx`
+    );
+    try {
+      const docxResult = await convertTexToNativeDocx({
+        texPath: texFile,
+        outputPath: docxPath,
+        assetsDir,
+        stylesDir
+      });
+      const relDocx = path10.relative(process.cwd(), docxResult.outputPath) || docxResult.outputPath;
+      console.log(
+        pc2.green(`  Built DOCX : ${relDocx}`) + pc2.dim(` (editable native Word, ${docxResult.sections} section(s), ${docxResult.tables} table(s))`)
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(pc2.red(`  Word (.docx) export failed for ${relFile}: ${message}`));
+      return false;
+    }
+  }
+  return true;
+}
+async function runBuildCommand(fileArg, options) {
+  const workspaceRoot = findWorkspaceRoot();
+  const kitRoot = getKitRoot();
+  const stylesDir = workspaceRoot && fs8.existsSync(path10.join(workspaceRoot, "styles")) ? path10.join(workspaceRoot, "styles") : path10.join(kitRoot, "styles");
+  const assetsDir = workspaceRoot && fs8.existsSync(path10.join(workspaceRoot, "assets")) ? path10.join(workspaceRoot, "assets") : path10.join(kitRoot, "assets");
+  const passes = options.passes ? Number(options.passes) : 2;
+  if (Number.isNaN(passes) || passes < 1 || passes > 5) {
+    throw new Error(`Invalid --passes value: ${options.passes} (expected 1-5)`);
+  }
+  const clean = Boolean(options.clean);
+  const includeDocx = options.docx !== false;
+  if (options.all || !fileArg) {
+    if (!workspaceRoot) {
+      throw new Error(
+        'Provide a .tex file path or run "micto build --all" inside a MICTO workspace.'
+      );
+    }
+    const files = await findWorkspaceTexFiles(workspaceRoot);
+    if (files.length === 0) {
+      console.log(pc2.yellow("No .tex files found under docs/."));
+      return;
+    }
+    let failures = 0;
+    for (const f of files) {
+      const ok2 = await compileOne(f, stylesDir, assetsDir, passes, clean, includeDocx);
+      if (!ok2) failures++;
+    }
+    console.log("");
+    if (failures > 0) {
+      console.error(
+        pc2.red(`Build finished with ${failures} failure(s) out of ${files.length} document(s).`)
+      );
+      process.exitCode = 1;
+    } else {
+      console.log(pc2.green(`All ${files.length} document(s) built cleanly.`));
+    }
+    return;
+  }
+  const targetFile = path10.resolve(process.cwd(), fileArg);
+  const ok = await compileOne(targetFile, stylesDir, assetsDir, passes, clean, includeDocx);
+  if (!ok) {
+    process.exitCode = 1;
+  }
+  if (options.watch) {
+    console.log(pc2.cyan(`
+Watching ${path10.relative(process.cwd(), targetFile)} for changes (Ctrl+C to stop)...`));
+    let timer = null;
+    let compiling = false;
+    fs8.watch(targetFile, () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (compiling) return;
+        compiling = true;
+        try {
+          await compileOne(targetFile, stylesDir, assetsDir, passes, clean, includeDocx);
+        } finally {
+          compiling = false;
+        }
+      }, 250);
+    });
+  }
+}
+
+// src/commands/doctor.ts
+import pc3 from "picocolors";
+async function runDoctorCommand() {
+  console.log(pc3.bold(`MICTO Docs CLI v${loadPackageVersion()} \u2014 Environment Check
+`));
+  console.log(`  Kit root       : ${pc3.dim(getKitRoot())}`);
+  console.log(`  Workspace root : ${pc3.dim(findWorkspaceRoot() ?? "(not inside a workspace)")}
+`);
+  const checks = await runDoctorChecks();
+  let failed = 0;
+  for (const check of checks) {
+    const icon = check.ok ? pc3.green("OK  ") : check.optional ? pc3.yellow("OPT ") : pc3.red("FAIL");
+    console.log(`  ${icon} ${pc3.bold(check.name)}: ${check.detail}`);
+    if (!check.ok && !check.optional) failed++;
+  }
+  console.log("");
+  if (failed > 0) {
+    console.error(
+      pc3.red(`${failed} check(s) failed. Install MiKTeX (Windows) or TeX Live to compile PDFs.`)
+    );
+    process.exitCode = 1;
+  } else {
+    console.log(pc3.green("Environment is ready to compile MICTO LaTeX documents."));
+  }
+}
+
 // src/commands/export.ts
+import fs9 from "fs";
+import path11 from "path";
+import pc4 from "picocolors";
 var VALID_ENGINES = [
   "native",
   "auto",
@@ -4209,7 +4230,7 @@ program.command("add [template] [name]").description("Scaffold a new document in
   const letterhead = cmd.getOptionValueSource("letterhead") === "cli" ? opts.letterhead : void 0;
   await runAddCommand(template, name, { ...opts, letterhead });
 });
-program.command("build [file]").description("Compile a MICTO LaTeX document (or all docs/) cleanly with 2-pass pdfLaTeX").option("-a, --all", "Compile all .tex files under docs/").option("-c, --clean", "Remove auxiliary LaTeX build files after compilation").option("--passes <count>", "Number of pdfLaTeX passes (default: 2)", "2").option("-w, --watch", "Watch the target .tex file and recompile on save").action(async (file, opts) => {
+program.command("build [file]").description("Compile a MICTO LaTeX document (or all docs/) to PDF (2-pass pdfLaTeX) + editable Word (.docx)").option("-a, --all", "Compile all .tex files under docs/").option("-c, --clean", "Remove auxiliary LaTeX build files after compilation").option("--passes <count>", "Number of pdfLaTeX passes (default: 2)", "2").option("--no-docx", "Build PDF only (skip editable .docx generation)").option("-w, --watch", "Watch the target .tex file and recompile on save").action(async (file, opts) => {
   await runBuildCommand(file, opts);
 });
 program.command("export [file]").description("Export a MICTO document (.tex or .pdf) to Word (.docx): native editable Word by default, or --exact 1:1 visual pages").option("-a, --all", "Export all .tex files under docs/").option("-o, --output <path>", "Custom output .docx path (single-file mode)").option("--exact", "Produce exact 1:1 pixel-identical A4 .docx pages (non-editable 300 DPI images)").option("--dpi <number>", "Raster DPI for --exact mode (default: 300)", "300").option("--engine <engine>", "Editable converter engine: native (default), word, pdf2docx, libreoffice", "native").option("--no-build", "Skip pdfLaTeX build and reuse existing .pdf (PDF-backed modes only)").option("-c, --clean", "Remove auxiliary LaTeX files after compiling").action(async (file, opts) => {

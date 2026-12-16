@@ -56,10 +56,11 @@ program
 
 program
   .command('build [file]')
-  .description('Compile a MICTO LaTeX document (or all docs/) cleanly with 2-pass pdfLaTeX')
+  .description('Compile a MICTO LaTeX document (or all docs/) to PDF (2-pass pdfLaTeX) + editable Word (.docx)')
   .option('-a, --all', 'Compile all .tex files under docs/')
   .option('-c, --clean', 'Remove auxiliary LaTeX build files after compilation')
   .option('--passes <count>', 'Number of pdfLaTeX passes (default: 2)', '2')
+  .option('--no-docx', 'Build PDF only (skip editable .docx generation)')
   .option('-w, --watch', 'Watch the target .tex file and recompile on save')
   .action(async (file, opts) => {
     await runBuildCommand(file, opts);

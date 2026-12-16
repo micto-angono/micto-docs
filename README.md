@@ -96,14 +96,15 @@ micto lint --all
 micto lint docs/ict-training-proposal/main.tex --strict
 ```
 
-### 5. `micto build [file | --all]` — Cross-Platform 2-Pass pdfLaTeX Build & Live Preview
+### 5. `micto build [file | --all]` — 2-Pass PDF + Editable Word (`.docx`) Build & Live Preview
 
-Automatically sets `TEXINPUTS` for `styles/micto-doc.sty` (Windows, macOS, Linux) and runs `pdflatex` twice so TikZ letterhead overlays, TOC, and `Page X of Y` render cleanly. Every generated workspace also includes `.vscode/settings.json` and `.latexmkrc` so **LaTeX Workshop** live preview works out of the box on save.
+Automatically sets `TEXINPUTS` for `styles/micto-doc.sty` (Windows, macOS, Linux), runs `pdflatex` twice so TikZ letterhead overlays, TOC, and `Page X of Y` render cleanly, **and generates the editable Word `.docx` right beside the `.pdf`** (pass `--no-docx` for PDF only). Every generated workspace also includes `.vscode/settings.json` and `.latexmkrc` so **LaTeX Workshop** live preview works out of the box on save.
 
 ```powershell
 micto build docs/ict-training-proposal/main.tex --clean
 micto build docs/endorsement-letter/main.tex --clean
 micto build --all --clean
+micto build docs/ict-training-proposal/main.tex --no-docx --clean
 micto build docs/ict-training-proposal/main.tex --watch
 ```
 

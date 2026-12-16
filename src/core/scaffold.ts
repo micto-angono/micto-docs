@@ -176,16 +176,14 @@ micto add memo server-maintenance-advisory
 # Check for leftover \\note{} or [TBD] placeholders before final export
 micto lint --all
 
-# Compile a single document (2-pass pdfLaTeX)
+# Compile a single document (2-pass pdfLaTeX PDF + editable Word .docx)
 micto build docs/<slug>/main.tex --clean
 
-# Compile all documents in docs/
+# Compile all documents in docs/ (PDF + editable .docx; add --no-docx for PDF only)
 micto build --all --clean
 
-# Export to native editable Word (.docx with MICTO letterhead/footer, editable tables & text)
+# Export Word (.docx) standalone without re-running pdfLaTeX, or --exact 1:1 visual pages
 micto export docs/<slug>/main.tex
-
-# Export to exact 1:1 pixel-identical Word (.docx, 300 DPI non-editable pages)
 micto export docs/<slug>/main.tex --exact
 
 # Sync latest styles, letterhead assets, editor preview config, and AI skills
