@@ -78,9 +78,6 @@ export async function runAddCommand(
   const relFile = path.relative(process.cwd(), result.filePath);
   console.log(pc.green(`Created ${relFile}`));
   console.log(`  Control Code : ${pc.cyan(result.docCode)}`);
-  console.log(`  Template     : ${template.label} (${template.file})`);
-  if (result.copiedMasterTemplate) {
-    console.log(`  Added master : templates/${template.file}`);
-  }
+  console.log(`  Template     : ${template.label} (${template.id})`);
   console.log(`  Build with   : ${pc.dim(`micto build ${relFile} --clean`)}`);
 }

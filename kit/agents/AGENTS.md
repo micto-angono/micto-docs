@@ -14,7 +14,7 @@ You are operating inside the **Municipal Information and Communication Technolog
 - **Official Assets:** `assets/header.png` and `assets/footer.png` (loaded automatically by `styles/micto-doc.sty`)
 
 ## Mandatory Workflow for Every Document
-1. **Never edit files inside `templates/` directly** unless the user explicitly asks to update a master template. Always scaffold a new document into `docs/<document-slug>/` using `micto add <template> <slug>` (or by copying the selected template).
+1. **Edit working documents inside `docs/<document-slug>/main.tex`.** To start a new document in this workspace, run `micto add <template-id> <slug>` (run `micto list` to see available template IDs).
 2. **Always use `styles/micto-doc.sty`** so official MICTO letterhead, footer, typography, and spacing stay consistent across every deliverable.
 3. **Remove all guide notes and bracketed placeholders** (`\note{...}`, `[placeholder]`) before finalizing a deliverable. If real facts, names, dates, or figures are missing, ask the user or mark them clearly with `[TBD: ...]` in drafts—never fabricate LGU officials, ordinance numbers, budget amounts, IP addresses, or citations.
 4. **Apply the specialized workspace skills** in `.agents/skills/`:
@@ -23,4 +23,4 @@ You are operating inside the **Municipal Information and Communication Technolog
    - `micto-writing-style` — institutional LGU tone, clarity, and structure
    - `anti-ai-writing` — removing LLM clichés, synthetic rhythm, and fluff before final build
    - `micto-citations-references` — APA 7th references, Philippine legal citations, and zero-fabrication checks
-5. **Lint, compile, and verify:** Run `micto lint docs/<slug>/main.tex` to catch leftover `\note{...}`, `[TBD: ...]`, or unfilled `[placeholder]` brackets, then build with `micto build docs/<slug>/main.tex --clean` (runs `pdflatex` twice so TikZ letterhead overlays, Table of Contents, and `Page X of Y` resolve cleanly). Confirm zero LaTeX errors and inspect rendered pages when layout changes are non-trivial.
+5. **Lint, compile, and export:** Run `micto lint docs/<slug>/main.tex` to catch leftover `\note{...}`, `[TBD: ...]`, or unfilled `[placeholder]` brackets, then build with `micto build docs/<slug>/main.tex --clean` (or use VS Code / Antigravity **LaTeX Workshop** live preview — preconfigured via `.vscode/settings.json` and `.latexmkrc` for 2-pass `pdflatex`). Confirm zero LaTeX errors and inspect rendered pages when layout changes are non-trivial. If a Word copy is requested, run `micto export docs/<slug>/main.tex` (editable `.docx`) or `micto export docs/<slug>/main.tex --exact` (100% pixel-identical 300-DPI `.docx`).

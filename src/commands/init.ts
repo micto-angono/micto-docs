@@ -226,10 +226,9 @@ export async function runInitCommand(
 
   const summary = [
     `${pc.bold('Location:')} ${result.targetDir}`,
-    `${pc.bold('Templates copied:')} ${result.copiedTemplates.length} selected master template(s) in templates/`,
     `${pc.bold('Bundled assets:')} styles/micto-doc.sty, assets/header.png, assets/footer.png${includeAgents ? ', AGENTS.md, .agents/skills/' : ''}`,
     '',
-    pc.bold('Scaffolded documents:'),
+    pc.bold('Created documents:'),
     docLines,
     '',
     pc.bold('Next steps:'),

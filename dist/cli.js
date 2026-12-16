@@ -2,7 +2,7 @@
 
 // src/cli.ts
 import { Command } from "commander";
-import pc8 from "picocolors";
+import pc9 from "picocolors";
 
 // src/commands/add.ts
 import path5 from "path";
@@ -159,6 +159,13 @@ function escapeLatexText(value) {
 }
 function patchTemplateTex(source, opts) {
   let content = source;
+  if (!/\\input@path/.test(content)) {
+    content = content.replace(
+      /\\usepackage(?:\[[^\]]*\])?\{micto-doc\}/,
+      (match) => `\\makeatletter\\def\\input@path{{../../styles/}{../styles/}{styles/}}\\makeatother
+${match}`
+    );
+  }
   const defaultCodePattern = new RegExp(
     `MICTO-${opts.template.codePrefix}-\\d{4}-\\d{3}`,
     "g"
@@ -219,6 +226,81 @@ var WORKSPACE_GITIGNORE = `# LaTeX build artifacts
 # Rendered verification images
 *_preview*.png
 `;
+var WORKSPACE_LATEXMKRC = `# MICTO Angono LGU \u2014 latexmk configuration
+# Ensures 2+ pdfLaTeX passes for TikZ letterhead overlays, TOC, and Page X of Y.
+$pdf_mode = 1;
+$pdflatex = 'pdflatex -interaction=nonstopmode -synctex=1 %O %S';
+$max_repeat = 5;
+ensure_path('TEXINPUTS', './styles//', '../styles//', '../../styles//');
+`;
+var VSCODE_LATEX_SETTINGS = {
+  "latex-workshop.latex.autoBuild.run": "onSave",
+  "latex-workshop.view.pdf.viewer": "tab",
+  "latex-workshop.latex.recipe.default": "first",
+  "latex-workshop.latex.recipes": [
+    {
+      name: "pdflatex (2-pass MICTO)",
+      tools: ["pdflatex-micto", "pdflatex-micto"]
+    },
+    {
+      name: "latexmk (MICTO)",
+      tools: ["latexmk-micto"]
+    }
+  ],
+  "latex-workshop.latex.tools": [
+    {
+      name: "pdflatex-micto",
+      command: "pdflatex",
+      args: [
+        "-synctex=1",
+        "-interaction=nonstopmode",
+        "-file-line-error",
+        "%DOC%"
+      ]
+    },
+    {
+      name: "latexmk-micto",
+      command: "latexmk",
+      args: [
+        "-synctex=1",
+        "-interaction=nonstopmode",
+        "-file-line-error",
+        "-pdf",
+        "%DOC%"
+      ]
+    }
+  ]
+};
+async function writeEditorLatexConfig(targetDir) {
+  await fsp.writeFile(
+    path4.join(targetDir, ".latexmkrc"),
+    WORKSPACE_LATEXMKRC,
+    "utf8"
+  );
+  const vscodeDir = path4.join(targetDir, ".vscode");
+  const settingsPath = path4.join(vscodeDir, "settings.json");
+  await fsp.mkdir(vscodeDir, { recursive: true });
+  let existing = {};
+  if (fs4.existsSync(settingsPath)) {
+    try {
+      const parsed = JSON.parse(await fsp.readFile(settingsPath, "utf8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        existing = parsed;
+      }
+    } catch {
+    }
+  }
+  const merged = {
+    ...existing,
+    ...VSCODE_LATEX_SETTINGS
+  };
+  await fsp.writeFile(
+    settingsPath,
+    `${JSON.stringify(merged, null, 2)}
+`,
+    "utf8"
+  );
+}
 async function copyDirectory(src, dest) {
   await fsp.mkdir(dest, { recursive: true });
   await fsp.cp(src, dest, { recursive: true, force: true });
@@ -257,9 +339,18 @@ micto build docs/<slug>/main.tex --clean
 # Compile all documents in docs/
 micto build --all --clean
 
-# Sync latest styles, letterhead assets, and AI skills from micto-docs
+# Export to editable Word (.docx via Microsoft Word PDF reflow)
+micto export docs/<slug>/main.tex
+
+# Export to exact 1:1 pixel-identical Word (.docx, 300 DPI non-editable pages)
+micto export docs/<slug>/main.tex --exact
+
+# Sync latest styles, letterhead assets, editor preview config, and AI skills
 micto sync
 \`\`\`
+
+## Live LaTeX Preview
+Open any \`docs/<slug>/main.tex\` in VS Code / Antigravity with **LaTeX Workshop** \u2014 \`.vscode/settings.json\` and \`.latexmkrc\` are preconfigured for automatic 2-pass \`pdflatex\` builds (so TikZ letterhead overlays and \`Page X of Y\` render cleanly in the preview tab).
 ${agentSection}`;
 }
 async function scaffoldWorkspace(options) {
@@ -299,31 +390,13 @@ async function scaffoldWorkspace(options) {
     defaultSignatory: options.signatory,
     counters: {}
   };
-  const destTemplatesDir = path4.join(targetDir, "templates");
-  await fsp.mkdir(destTemplatesDir, { recursive: true });
-  const copiedTemplates = [];
-  for (const tmpl of options.templates) {
-    const srcFile = path4.join(kitRoot, "templates", tmpl.file);
-    const destFile = path4.join(destTemplatesDir, tmpl.file);
-    await fsp.copyFile(srcFile, destFile);
-    copiedTemplates.push(tmpl.file);
-  }
-  const filteredManifest = {
-    ...manifest,
-    version: kitVersion,
-    templates: options.templates
-  };
-  await fsp.writeFile(
-    path4.join(destTemplatesDir, "manifest.json"),
-    `${JSON.stringify(filteredManifest, null, 2)}
-`,
-    "utf8"
-  );
   const docsDir = path4.join(targetDir, "docs");
   await fsp.mkdir(docsDir, { recursive: true });
   const createdDocs = [];
+  const isSingleDoc = options.templates.length === 1;
+  const projectSlug = slugify(path4.basename(targetDir)) || slugify(options.projectName);
   for (const tmpl of options.templates) {
-    const slug = tmpl.defaultSlug;
+    const slug = isSingleDoc && projectSlug ? projectSlug : tmpl.defaultSlug;
     const docCode = allocateControlCode(config, tmpl.codePrefix);
     const rawTex = await fsp.readFile(
       path4.join(kitRoot, "templates", tmpl.file),
@@ -351,6 +424,7 @@ async function scaffoldWorkspace(options) {
     WORKSPACE_GITIGNORE,
     "utf8"
   );
+  await writeEditorLatexConfig(targetDir);
   await writeWorkspaceConfig(targetDir, config);
   await fsp.writeFile(
     path4.join(targetDir, "README.md"),
@@ -360,7 +434,6 @@ async function scaffoldWorkspace(options) {
   return {
     targetDir,
     createdDocs,
-    copiedTemplates,
     configPath: path4.join(targetDir, "micto.config.json")
   };
 }
@@ -393,14 +466,8 @@ async function addDocumentToWorkspace(options) {
   }
   const docCode = allocateControlCode(config, options.template.codePrefix);
   const effectiveLetterhead = options.letterhead ?? config.letterhead;
-  const localTemplatePath = path4.join(
-    options.workspaceRoot,
-    "templates",
-    options.template.file
-  );
   const kitTemplatePath = path4.join(kitRoot, "templates", options.template.file);
-  const sourcePath = fs4.existsSync(localTemplatePath) ? localTemplatePath : kitTemplatePath;
-  const rawTex = await fsp.readFile(sourcePath, "utf8");
+  const rawTex = await fsp.readFile(kitTemplatePath, "utf8");
   const patchedTex = patchTemplateTex(rawTex, {
     template: options.template,
     docCode,
@@ -410,12 +477,6 @@ async function addDocumentToWorkspace(options) {
   });
   await fsp.mkdir(destDir, { recursive: true });
   await fsp.writeFile(destFile, patchedTex, "utf8");
-  let copiedMasterTemplate = false;
-  if (!fs4.existsSync(localTemplatePath) && fs4.existsSync(kitTemplatePath)) {
-    await fsp.mkdir(path4.dirname(localTemplatePath), { recursive: true });
-    await fsp.copyFile(kitTemplatePath, localTemplatePath);
-    copiedMasterTemplate = true;
-  }
   if (!config.selectedTemplates.includes(options.template.id)) {
     config.selectedTemplates.push(options.template.id);
   }
@@ -423,14 +484,12 @@ async function addDocumentToWorkspace(options) {
   return {
     slug,
     docCode,
-    filePath: destFile,
-    copiedMasterTemplate
+    filePath: destFile
   };
 }
 async function syncWorkspace(options) {
   const kitRoot = getKitRoot();
   const kitVersion = loadPackageVersion();
-  const manifest = loadKitManifest();
   const config = await readWorkspaceConfig(options.workspaceRoot);
   const fromVersion = config?.kitVersion ?? "unknown";
   const shouldSyncAgents = options.includeAgents ?? config?.includeAgents ?? fs4.existsSync(path4.join(options.workspaceRoot, ".agents"));
@@ -449,6 +508,10 @@ async function syncWorkspace(options) {
         path4.join(kitRoot, "assets"),
         path4.join(options.workspaceRoot, "assets")
       )
+    },
+    {
+      label: ".latexmkrc & .vscode/settings.json (LaTeX Preview)",
+      run: () => writeEditorLatexConfig(options.workspaceRoot)
     }
   ];
   if (shouldSyncAgents) {
@@ -468,23 +531,6 @@ async function syncWorkspace(options) {
         )
       }
     );
-  }
-  if (options.syncTemplates) {
-    const selectedIds = config?.selectedTemplates ?? [];
-    const templatesToSync = selectedIds.length > 0 ? manifest.templates.filter((t) => selectedIds.includes(t.id)) : [];
-    for (const tmpl of templatesToSync) {
-      actions.push({
-        label: `templates/${tmpl.file}`,
-        run: async () => {
-          const destTemplates = path4.join(options.workspaceRoot, "templates");
-          await fsp.mkdir(destTemplates, { recursive: true });
-          await fsp.copyFile(
-            path4.join(kitRoot, "templates", tmpl.file),
-            path4.join(destTemplates, tmpl.file)
-          );
-        }
-      });
-    }
   }
   for (const action of actions) {
     updatedItems.push(action.label);
@@ -562,23 +608,466 @@ async function runAddCommand(templateArg, nameArg, options) {
   const relFile = path5.relative(process.cwd(), result.filePath);
   console.log(pc.green(`Created ${relFile}`));
   console.log(`  Control Code : ${pc.cyan(result.docCode)}`);
-  console.log(`  Template     : ${template.label} (${template.file})`);
-  if (result.copiedMasterTemplate) {
-    console.log(`  Added master : templates/${template.file}`);
-  }
+  console.log(`  Template     : ${template.label} (${template.id})`);
   console.log(`  Build with   : ${pc.dim(`micto build ${relFile} --clean`)}`);
 }
 
 // src/commands/build.ts
-import fs6 from "fs";
-import path8 from "path";
+import fs7 from "fs";
+import path9 from "path";
 import pc2 from "picocolors";
 
 // src/core/latex-runner.ts
+import { spawn as spawn2 } from "child_process";
+import fs6 from "fs";
+import fsp3 from "fs/promises";
+import path7 from "path";
+
+// src/core/docx-exporter.ts
 import { spawn } from "child_process";
 import fs5 from "fs";
 import fsp2 from "fs/promises";
+import os from "os";
 import path6 from "path";
+import zlib from "zlib";
+var CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) !== 0 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(buf) {
+  let crc = 4294967295;
+  for (let i = 0; i < buf.length; i++) {
+    crc = (CRC32_TABLE[(crc ^ buf[i]) & 255] ^ crc >>> 8) >>> 0;
+  }
+  return (crc ^ 4294967295) >>> 0;
+}
+function createZipBuffer(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const nameBuf = Buffer.from(entry.name.replace(/\\/g, "/"), "utf8");
+    const rawData = entry.data;
+    const method = entry.compress ? 8 : 0;
+    const payload = entry.compress ? zlib.deflateRawSync(rawData) : rawData;
+    const checksum = crc32(rawData);
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32LE(67324752, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(2048, 6);
+    localHeader.writeUInt16LE(method, 8);
+    localHeader.writeUInt16LE(0, 10);
+    localHeader.writeUInt16LE(0, 12);
+    localHeader.writeUInt32LE(checksum, 14);
+    localHeader.writeUInt32LE(payload.length, 18);
+    localHeader.writeUInt32LE(rawData.length, 22);
+    localHeader.writeUInt16LE(nameBuf.length, 26);
+    localHeader.writeUInt16LE(0, 28);
+    localParts.push(localHeader, nameBuf, payload);
+    const centralHeader = Buffer.alloc(46);
+    centralHeader.writeUInt32LE(33639248, 0);
+    centralHeader.writeUInt16LE(20, 4);
+    centralHeader.writeUInt16LE(20, 6);
+    centralHeader.writeUInt16LE(2048, 8);
+    centralHeader.writeUInt16LE(method, 10);
+    centralHeader.writeUInt16LE(0, 12);
+    centralHeader.writeUInt16LE(0, 14);
+    centralHeader.writeUInt32LE(checksum, 16);
+    centralHeader.writeUInt32LE(payload.length, 20);
+    centralHeader.writeUInt32LE(rawData.length, 24);
+    centralHeader.writeUInt16LE(nameBuf.length, 28);
+    centralHeader.writeUInt16LE(0, 30);
+    centralHeader.writeUInt16LE(0, 32);
+    centralHeader.writeUInt16LE(0, 34);
+    centralHeader.writeUInt16LE(0, 36);
+    centralHeader.writeUInt32LE(0, 38);
+    centralHeader.writeUInt32LE(offset, 42);
+    centralParts.push(centralHeader, nameBuf);
+    offset += localHeader.length + nameBuf.length + payload.length;
+  }
+  const centralSize = centralParts.reduce((sum, b) => sum + b.length, 0);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(101010256, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(centralSize, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+  return Buffer.concat([...localParts, ...centralParts, eocd]);
+}
+function runCommand(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true
+    });
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    const timer = options.timeoutMs && options.timeoutMs > 0 ? setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, options.timeoutMs) : null;
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString();
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+    child.on("error", (err) => {
+      if (timer) clearTimeout(timer);
+      reject(err);
+    });
+    child.on("close", (code) => {
+      if (timer) clearTimeout(timer);
+      if (timedOut) {
+        reject(
+          new Error(
+            `${command} timed out after ${Math.round((options.timeoutMs ?? 0) / 1e3)}s.`
+          )
+        );
+        return;
+      }
+      resolve({ code: code ?? 1, stdout, stderr });
+    });
+  });
+}
+async function commandExists(command, args) {
+  try {
+    const res = await runCommand(command, args);
+    return res.code === 0;
+  } catch {
+    return false;
+  }
+}
+async function detectWindowsWord() {
+  if (process.platform !== "win32") {
+    return false;
+  }
+  try {
+    const res = await runCommand("powershell.exe", [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "if (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Winword.exe' -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"
+    ]);
+    return res.code === 0;
+  } catch {
+    return false;
+  }
+}
+async function detectDocxTools() {
+  const [wordAvailable, pdftoppmAvailable, gsWin, gsUnix, pdf2docxAvailable, soffice, libreoffice] = await Promise.all([
+    detectWindowsWord(),
+    commandExists("pdftoppm", ["-v"]),
+    process.platform === "win32" ? commandExists("gswin64c", ["--version"]) : Promise.resolve(false),
+    commandExists("gs", ["--version"]),
+    commandExists("pdf2docx", ["--help"]),
+    commandExists("soffice", ["--version"]),
+    commandExists("libreoffice", ["--version"])
+  ]);
+  return {
+    wordAvailable,
+    pdftoppmAvailable,
+    ghostscriptCommand: gsWin ? "gswin64c" : gsUnix ? "gs" : null,
+    pdf2docxAvailable,
+    libreOfficeCommand: soffice ? "soffice" : libreoffice ? "libreoffice" : null
+  };
+}
+function buildExactA4DocxBuffer(pagePngs) {
+  const a4WidthTwips = 11906;
+  const a4HeightTwips = 16838;
+  const a4WidthEmu = 756e4;
+  const a4HeightEmu = 10692e3;
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="png" ContentType="image/png"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`;
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+  const docRelLines = pagePngs.map(
+    (_buf, idx) => `  <Relationship Id="rId${idx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/page-${idx + 1}.png"/>`
+  ).join("\n");
+  const docRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+${docRelLines}
+</Relationships>`;
+  const pageParagraphs = pagePngs.map((_buf, idx) => {
+    const pageNum = idx + 1;
+    const pageBreakRun = pageNum < pagePngs.length ? `<w:r><w:br w:type="page"/></w:r>` : "";
+    return `    <w:p>
+      <w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr>
+      <w:r>
+        <w:drawing>
+          <wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${251658240 + pageNum}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">
+            <wp:simplePos x="0" y="0"/>
+            <wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>
+            <wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>
+            <wp:extent cx="${a4WidthEmu}" cy="${a4HeightEmu}"/>
+            <wp:effectExtent l="0" t="0" r="0" b="0"/>
+            <wp:wrapNone/>
+            <wp:docPr id="${pageNum}" name="MICTO Page ${pageNum}"/>
+            <wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>
+            <a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+              <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+                <pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+                  <pic:nvPicPr>
+                    <pic:cNvPr id="${pageNum}" name="page-${pageNum}.png"/>
+                    <pic:cNvPicPr/>
+                  </pic:nvPicPr>
+                  <pic:blipFill>
+                    <a:blip r:embed="rId${pageNum}"/>
+                    <a:stretch><a:fillRect/></a:stretch>
+                  </pic:blipFill>
+                  <pic:spPr>
+                    <a:xfrm><a:off x="0" y="0"/><a:ext cx="${a4WidthEmu}" cy="${a4HeightEmu}"/></a:xfrm>
+                    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+                  </pic:spPr>
+                </pic:pic>
+              </a:graphicData>
+            </a:graphic>
+          </wp:anchor>
+        </w:drawing>
+      </w:r>${pageBreakRun}
+    </w:p>`;
+  }).join("\n");
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+  <w:body>
+${pageParagraphs}
+    <w:sectPr>
+      <w:pgSz w:w="${a4WidthTwips}" w:h="${a4HeightTwips}"/>
+      <w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+  const entries = [
+    { name: "[Content_Types].xml", data: Buffer.from(contentTypesXml, "utf8"), compress: true },
+    { name: "_rels/.rels", data: Buffer.from(rootRelsXml, "utf8"), compress: true },
+    { name: "word/document.xml", data: Buffer.from(documentXml, "utf8"), compress: true },
+    { name: "word/_rels/document.xml.rels", data: Buffer.from(docRelsXml, "utf8"), compress: true }
+  ];
+  for (let i = 0; i < pagePngs.length; i++) {
+    entries.push({
+      name: `word/media/page-${i + 1}.png`,
+      data: pagePngs[i],
+      compress: false
+      // PNGs are already compressed
+    });
+  }
+  return createZipBuffer(entries);
+}
+async function renderPdfPagesToPng(pdfPath, dpi, tools) {
+  const tempDir = await fsp2.mkdtemp(path6.join(os.tmpdir(), "micto-docx-exact-"));
+  try {
+    const prefix = path6.join(tempDir, "page");
+    let engineUsed = "";
+    if (tools.pdftoppmAvailable) {
+      const res = await runCommand("pdftoppm", ["-png", "-r", String(dpi), pdfPath, prefix]);
+      if (res.code !== 0) {
+        throw new Error(`pdftoppm failed (exit ${res.code}): ${res.stderr || res.stdout}`);
+      }
+      engineUsed = `pdftoppm (${dpi} DPI)`;
+    } else if (tools.ghostscriptCommand) {
+      const res = await runCommand(tools.ghostscriptCommand, [
+        "-dSAFER",
+        "-dBATCH",
+        "-dNOPAUSE",
+        "-sDEVICE=png16m",
+        `-r${dpi}`,
+        `-sOutputFile=${prefix}-%03d.png`,
+        pdfPath
+      ]);
+      if (res.code !== 0) {
+        throw new Error(
+          `${tools.ghostscriptCommand} failed (exit ${res.code}): ${res.stderr || res.stdout}`
+        );
+      }
+      engineUsed = `${tools.ghostscriptCommand} (${dpi} DPI)`;
+    } else {
+      throw new Error(
+        "Exact 1:1 .docx export requires pdftoppm (included with TeX Live / Poppler) or Ghostscript in PATH."
+      );
+    }
+    const files = (await fsp2.readdir(tempDir)).filter((f) => f.endsWith(".png")).sort((a, b) => {
+      const numA = Number(a.match(/(\d+)\.png$/)?.[1] ?? 0);
+      const numB = Number(b.match(/(\d+)\.png$/)?.[1] ?? 0);
+      return numA - numB;
+    });
+    if (files.length === 0) {
+      throw new Error("PDF rasterizer produced no page PNGs.");
+    }
+    const pngBuffers = [];
+    for (const file of files) {
+      pngBuffers.push(await fsp2.readFile(path6.join(tempDir, file)));
+    }
+    return { pngBuffers, engineUsed };
+  } finally {
+    await fsp2.rm(tempDir, { recursive: true, force: true });
+  }
+}
+async function convertViaMicrosoftWord(pdfPath, outputPath) {
+  if (process.platform !== "win32") {
+    throw new Error("Microsoft Word COM conversion is only available on Windows.");
+  }
+  const psScript = [
+    "$ErrorActionPreference = 'Stop'",
+    "$pdfPath = $env:MICTO_PDF_PATH",
+    "$docxPath = $env:MICTO_DOCX_PATH",
+    "$beforePids = @(Get-Process WINWORD -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)",
+    "$word = $null",
+    "$doc = $null",
+    "try {",
+    "  $word = New-Object -ComObject Word.Application",
+    "  $word.Visible = $false",
+    "  $word.DisplayAlerts = 0",
+    "  $word.Options.ConfirmConversions = $false",
+    "  $word.Options.DoNotPromptForConvert = $true",
+    "  $word.AutomationSecurity = 3",
+    "  $doc = $word.Documents.Open($pdfPath, $false, $true, $false)",
+    "  $doc.SaveAs2([ref]$docxPath, [ref]16)",
+    "} finally {",
+    "  if ($doc -ne $null) {",
+    "    try { $doc.Close($false) } catch {}",
+    "    try { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc) | Out-Null } catch {}",
+    "  }",
+    "  if ($word -ne $null) {",
+    "    try { $word.Quit() } catch {}",
+    "    try { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($word) | Out-Null } catch {}",
+    "  }",
+    "  $afterProcs = @(Get-Process WINWORD -ErrorAction SilentlyContinue | Where-Object { $beforePids -notcontains $_.Id -and $_.MainWindowHandle -eq 0 })",
+    "  foreach ($p in $afterProcs) {",
+    "    try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}",
+    "  }",
+    "}"
+  ].join("\n");
+  let res;
+  try {
+    res = await runCommand(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", psScript],
+      {
+        timeoutMs: 9e4,
+        env: {
+          ...process.env,
+          MICTO_PDF_PATH: path6.resolve(pdfPath),
+          MICTO_DOCX_PATH: path6.resolve(outputPath)
+        }
+      }
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Microsoft Word PDF-to-DOCX conversion timed out or failed (${msg}). If Microsoft Word prompted "Word will now convert your PDF...", click OK and check "Don't show this message again", or use "--exact" / "--engine pdf2docx" for fully headless conversion.`
+    );
+  }
+  if (res.code !== 0 || !fs5.existsSync(outputPath)) {
+    throw new Error(
+      `Microsoft Word PDF-to-DOCX conversion failed: ${(res.stderr || res.stdout).trim() || `exit code ${res.code}`}`
+    );
+  }
+}
+async function convertViaPdf2Docx(pdfPath, outputPath) {
+  const res = await runCommand("pdf2docx", ["convert", pdfPath, outputPath]);
+  if (res.code !== 0 || !fs5.existsSync(outputPath)) {
+    throw new Error(
+      `pdf2docx conversion failed: ${(res.stderr || res.stdout).trim() || `exit code ${res.code}`}`
+    );
+  }
+}
+async function convertViaLibreOffice(command, pdfPath, outputPath) {
+  const tempDir = await fsp2.mkdtemp(path6.join(os.tmpdir(), "micto-lo-docx-"));
+  try {
+    const res = await runCommand(command, [
+      "--headless",
+      "--infilter=writer_pdf_import",
+      "--convert-to",
+      "docx",
+      "--outdir",
+      tempDir,
+      pdfPath
+    ]);
+    const generatedName = `${path6.basename(pdfPath, path6.extname(pdfPath))}.docx`;
+    const generatedPath = path6.join(tempDir, generatedName);
+    if (res.code !== 0 || !fs5.existsSync(generatedPath)) {
+      throw new Error(
+        `LibreOffice conversion failed: ${(res.stderr || res.stdout).trim() || `exit code ${res.code}`}`
+      );
+    }
+    await fsp2.mkdir(path6.dirname(outputPath), { recursive: true });
+    await fsp2.copyFile(generatedPath, outputPath);
+  } finally {
+    await fsp2.rm(tempDir, { recursive: true, force: true });
+  }
+}
+async function exportPdfToDocx(options) {
+  const resolvedPdf = path6.resolve(options.pdfPath);
+  const resolvedOut = path6.resolve(options.outputPath);
+  if (!fs5.existsSync(resolvedPdf)) {
+    throw new Error(`PDF file not found: ${resolvedPdf}`);
+  }
+  await fsp2.mkdir(path6.dirname(resolvedOut), { recursive: true });
+  const tools = await detectDocxTools();
+  if (options.exact) {
+    const dpi = options.dpi ?? 300;
+    const { pngBuffers, engineUsed } = await renderPdfPagesToPng(resolvedPdf, dpi, tools);
+    const docxBuffer = buildExactA4DocxBuffer(pngBuffers);
+    await fsp2.writeFile(resolvedOut, docxBuffer);
+    return {
+      outputPath: resolvedOut,
+      mode: "exact",
+      engineUsed,
+      pageCount: pngBuffers.length
+    };
+  }
+  const engine = options.engine ?? "auto";
+  if (engine === "word") {
+    await convertViaMicrosoftWord(resolvedPdf, resolvedOut);
+    return { outputPath: resolvedOut, mode: "editable", engineUsed: "Microsoft Word" };
+  }
+  if (engine === "pdf2docx") {
+    await convertViaPdf2Docx(resolvedPdf, resolvedOut);
+    return { outputPath: resolvedOut, mode: "editable", engineUsed: "pdf2docx" };
+  }
+  if (engine === "libreoffice") {
+    const cmd = tools.libreOfficeCommand ?? "soffice";
+    await convertViaLibreOffice(cmd, resolvedPdf, resolvedOut);
+    return { outputPath: resolvedOut, mode: "editable", engineUsed: "LibreOffice" };
+  }
+  if (tools.wordAvailable) {
+    await convertViaMicrosoftWord(resolvedPdf, resolvedOut);
+    return { outputPath: resolvedOut, mode: "editable", engineUsed: "Microsoft Word" };
+  }
+  if (tools.pdf2docxAvailable) {
+    await convertViaPdf2Docx(resolvedPdf, resolvedOut);
+    return { outputPath: resolvedOut, mode: "editable", engineUsed: "pdf2docx" };
+  }
+  if (tools.libreOfficeCommand) {
+    await convertViaLibreOffice(tools.libreOfficeCommand, resolvedPdf, resolvedOut);
+    return { outputPath: resolvedOut, mode: "editable", engineUsed: "LibreOffice" };
+  }
+  throw new Error(
+    "No editable PDF-to-DOCX converter found. Install Microsoft Word (Windows), pdf2docx (`pip install pdf2docx`), or LibreOffice \u2014 or use `--exact` for 1:1 visual Word pages."
+  );
+}
+
+// src/core/latex-runner.ts
 var AUX_EXTENSIONS = [
   ".aux",
   ".log",
@@ -597,7 +1086,7 @@ var AUX_EXTENSIONS = [
 ];
 function runProcess(command, args, options) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const child = spawn2(command, args, {
       cwd: options.cwd,
       env: options.env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -626,18 +1115,18 @@ function extractLatexError(logContent) {
   return lines.slice(-30).join("\n");
 }
 async function compileTexFile(options) {
-  const resolvedTex = path6.resolve(options.texFile);
-  if (!fs5.existsSync(resolvedTex)) {
+  const resolvedTex = path7.resolve(options.texFile);
+  if (!fs6.existsSync(resolvedTex)) {
     throw new Error(`TeX file not found: ${resolvedTex}`);
   }
-  const texDir = path6.dirname(resolvedTex);
-  const texName = path6.basename(resolvedTex);
-  const baseName = path6.basename(resolvedTex, path6.extname(resolvedTex));
-  const pdfPath = path6.join(texDir, `${baseName}.pdf`);
+  const texDir = path7.dirname(resolvedTex);
+  const texName = path7.basename(resolvedTex);
+  const baseName = path7.basename(resolvedTex, path7.extname(resolvedTex));
+  const pdfPath = path7.join(texDir, `${baseName}.pdf`);
   const passes = options.passes ?? 2;
-  const normalizedStyles = path6.resolve(options.stylesDir).replace(/\\/g, "/");
+  const normalizedStyles = path7.resolve(options.stylesDir).replace(/\\/g, "/");
   const prevTexInputs = process.env.TEXINPUTS ?? "";
-  const texInputs = `${normalizedStyles}//${path6.delimiter}${prevTexInputs}${path6.delimiter}`;
+  const texInputs = `${normalizedStyles}//${path7.delimiter}${prevTexInputs}${path7.delimiter}`;
   const env = {
     ...process.env,
     TEXINPUTS: texInputs
@@ -650,10 +1139,10 @@ async function compileTexFile(options) {
       { cwd: texDir, env }
     );
     if (result.code !== 0) {
-      const logPath = path6.join(texDir, `${baseName}.log`);
+      const logPath = path7.join(texDir, `${baseName}.log`);
       let excerpt = result.stderr || result.stdout;
-      if (fs5.existsSync(logPath)) {
-        const logContent = await fsp2.readFile(logPath, "utf8");
+      if (fs6.existsSync(logPath)) {
+        const logContent = await fsp3.readFile(logPath, "utf8");
         excerpt = extractLatexError(logContent);
       }
       return {
@@ -666,9 +1155,9 @@ async function compileTexFile(options) {
   }
   if (options.clean) {
     for (const ext of AUX_EXTENSIONS) {
-      const target = path6.join(texDir, `${baseName}${ext}`);
-      if (fs5.existsSync(target)) {
-        await fsp2.unlink(target);
+      const target = path7.join(texDir, `${baseName}${ext}`);
+      if (fs6.existsSync(target)) {
+        await fsp3.unlink(target);
       }
     }
   }
@@ -745,12 +1234,32 @@ async function runDoctorChecks() {
       detail: "kpsewhich not found (cannot verify TeX packages automatically)"
     });
   }
+  const docxTools = await detectDocxTools();
+  const editableEngines = [];
+  if (docxTools.wordAvailable) editableEngines.push("Microsoft Word");
+  if (docxTools.pdf2docxAvailable) editableEngines.push("pdf2docx");
+  if (docxTools.libreOfficeCommand) editableEngines.push(docxTools.libreOfficeCommand);
+  results.push({
+    name: "Word export (editable .docx)",
+    ok: editableEngines.length > 0,
+    optional: true,
+    detail: editableEngines.length > 0 ? `Available: ${editableEngines.join(", ")}` : "None found (optional \u2014 install Microsoft Word, pdf2docx, or LibreOffice)"
+  });
+  const exactEngines = [];
+  if (docxTools.pdftoppmAvailable) exactEngines.push("pdftoppm");
+  if (docxTools.ghostscriptCommand) exactEngines.push(docxTools.ghostscriptCommand);
+  results.push({
+    name: "Word export (--exact 1:1 .docx)",
+    ok: exactEngines.length > 0,
+    optional: true,
+    detail: exactEngines.length > 0 ? `Available: ${exactEngines.join(", ")}` : "None found (optional \u2014 install TeX Live/Poppler pdftoppm or Ghostscript)"
+  });
   return results;
 }
 
 // src/core/linter.ts
-import fsp3 from "fs/promises";
-import path7 from "path";
+import fsp4 from "fs/promises";
+import path8 from "path";
 function stripLatexComment(line) {
   for (let i = 0; i < line.length; i++) {
     if (line[i] === "%" && (i === 0 || line[i - 1] !== "\\")) {
@@ -776,8 +1285,8 @@ function isLikelyLatexOptionalArg(line, bracketIndex) {
   return false;
 }
 async function lintTexFile(filePath) {
-  const resolved = path7.resolve(filePath);
-  const raw = await fsp3.readFile(resolved, "utf8");
+  const resolved = path8.resolve(filePath);
+  const raw = await fsp4.readFile(resolved, "utf8");
   const lines = raw.split(/\r?\n/);
   const issues = [];
   let hasMictoDoc = false;
@@ -845,17 +1354,17 @@ async function lintTexFile(filePath) {
   return { file: resolved, issues };
 }
 async function findWorkspaceTexFiles(workspaceRoot) {
-  const docsDir = path7.join(workspaceRoot, "docs");
+  const docsDir = path8.join(workspaceRoot, "docs");
   const found = [];
   async function walk(dir) {
     let entries;
     try {
-      entries = await fsp3.readdir(dir, { withFileTypes: true });
+      entries = await fsp4.readdir(dir, { withFileTypes: true });
     } catch {
       return;
     }
     for (const entry of entries) {
-      const fullPath = path7.join(dir, entry.name);
+      const fullPath = path8.join(dir, entry.name);
       if (entry.isDirectory()) {
         await walk(fullPath);
       } else if (entry.isFile() && entry.name.endsWith(".tex")) {
@@ -869,7 +1378,7 @@ async function findWorkspaceTexFiles(workspaceRoot) {
 
 // src/commands/build.ts
 async function compileOne(texFile, stylesDir, passes, clean) {
-  const relFile = path8.relative(process.cwd(), texFile) || texFile;
+  const relFile = path9.relative(process.cwd(), texFile) || texFile;
   console.log(pc2.bold(`Building ${relFile}...`));
   const result = await compileTexFile({
     texFile,
@@ -877,11 +1386,11 @@ async function compileOne(texFile, stylesDir, passes, clean) {
     passes,
     clean,
     onPass(pass, total) {
-      console.log(pc2.dim(`  [Pass ${pass}/${total}] pdflatex ${path8.basename(texFile)}`));
+      console.log(pc2.dim(`  [Pass ${pass}/${total}] pdflatex ${path9.basename(texFile)}`));
     }
   });
   if (result.success) {
-    const relPdf = path8.relative(process.cwd(), result.pdfPath) || result.pdfPath;
+    const relPdf = path9.relative(process.cwd(), result.pdfPath) || result.pdfPath;
     console.log(pc2.green(`  Built successfully: ${relPdf}`));
     return true;
   }
@@ -895,7 +1404,7 @@ async function compileOne(texFile, stylesDir, passes, clean) {
 }
 async function runBuildCommand(fileArg, options) {
   const workspaceRoot = findWorkspaceRoot();
-  const stylesDir = workspaceRoot && fs6.existsSync(path8.join(workspaceRoot, "styles")) ? path8.join(workspaceRoot, "styles") : path8.join(getKitRoot(), "styles");
+  const stylesDir = workspaceRoot && fs7.existsSync(path9.join(workspaceRoot, "styles")) ? path9.join(workspaceRoot, "styles") : path9.join(getKitRoot(), "styles");
   const passes = options.passes ? Number(options.passes) : 2;
   if (Number.isNaN(passes) || passes < 1 || passes > 5) {
     throw new Error(`Invalid --passes value: ${options.passes} (expected 1-5)`);
@@ -928,17 +1437,17 @@ async function runBuildCommand(fileArg, options) {
     }
     return;
   }
-  const targetFile = path8.resolve(process.cwd(), fileArg);
+  const targetFile = path9.resolve(process.cwd(), fileArg);
   const ok = await compileOne(targetFile, stylesDir, passes, clean);
   if (!ok) {
     process.exitCode = 1;
   }
   if (options.watch) {
     console.log(pc2.cyan(`
-Watching ${path8.relative(process.cwd(), targetFile)} for changes (Ctrl+C to stop)...`));
+Watching ${path9.relative(process.cwd(), targetFile)} for changes (Ctrl+C to stop)...`));
     let timer = null;
     let compiling = false;
-    fs6.watch(targetFile, () => {
+    fs7.watch(targetFile, () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(async () => {
         if (compiling) return;
@@ -964,9 +1473,9 @@ async function runDoctorCommand() {
   const checks = await runDoctorChecks();
   let failed = 0;
   for (const check of checks) {
-    const icon = check.ok ? pc3.green("OK  ") : pc3.red("FAIL");
+    const icon = check.ok ? pc3.green("OK  ") : check.optional ? pc3.yellow("OPT ") : pc3.red("FAIL");
     console.log(`  ${icon} ${pc3.bold(check.name)}: ${check.detail}`);
-    if (!check.ok) failed++;
+    if (!check.ok && !check.optional) failed++;
   }
   console.log("");
   if (failed > 0) {
@@ -979,10 +1488,141 @@ async function runDoctorCommand() {
   }
 }
 
-// src/commands/init.ts
-import path9 from "path";
-import * as p2 from "@clack/prompts";
+// src/commands/export.ts
+import fs8 from "fs";
+import path10 from "path";
 import pc4 from "picocolors";
+var VALID_ENGINES = ["auto", "word", "pdf2docx", "libreoffice"];
+function resolveStylesDir(targetFile) {
+  const workspaceRoot = findWorkspaceRoot(path10.dirname(targetFile));
+  if (workspaceRoot) {
+    const localStyles = path10.join(workspaceRoot, "styles");
+    if (fs8.existsSync(localStyles)) {
+      return localStyles;
+    }
+  }
+  return path10.join(getKitRoot(), "styles");
+}
+function defaultDocxPath(pdfPath, exact) {
+  const dir = path10.dirname(pdfPath);
+  const base = path10.basename(pdfPath, path10.extname(pdfPath));
+  return path10.join(dir, exact ? `${base}-exact.docx` : `${base}.docx`);
+}
+async function runExportCommand(fileArg, options) {
+  const exact = Boolean(options.exact);
+  const dpi = Number(options.dpi ?? 300);
+  if (Number.isNaN(dpi) || dpi < 72 || dpi > 600) {
+    throw new Error("--dpi must be a number between 72 and 600.");
+  }
+  const rawEngine = (options.engine ?? "auto").toLowerCase();
+  if (!VALID_ENGINES.includes(rawEngine)) {
+    throw new Error(
+      `Unknown --engine "${options.engine}". Valid options: ${VALID_ENGINES.join(", ")}`
+    );
+  }
+  let targets = [];
+  if (options.all) {
+    const workspaceRoot = findWorkspaceRoot();
+    if (!workspaceRoot) {
+      throw new Error("No MICTO workspace found. Run inside a workspace or pass a file path.");
+    }
+    targets = await findWorkspaceTexFiles(workspaceRoot);
+    if (targets.length === 0) {
+      console.log(pc4.yellow("No .tex files found under docs/."));
+      return;
+    }
+    if (options.output) {
+      throw new Error("Cannot use --output together with --all.");
+    }
+  } else if (fileArg) {
+    targets = [path10.resolve(fileArg)];
+  } else {
+    const workspaceRoot = findWorkspaceRoot();
+    if (workspaceRoot) {
+      targets = await findWorkspaceTexFiles(workspaceRoot);
+    }
+    if (targets.length === 0) {
+      throw new Error(
+        'Provide a .tex or .pdf file to export (e.g. "micto export docs/my-doc/main.tex") or pass --all.'
+      );
+    }
+  }
+  let failures = 0;
+  for (const target of targets) {
+    const ext = path10.extname(target).toLowerCase();
+    const relTarget = path10.relative(process.cwd(), target) || target;
+    let pdfPath = target;
+    if (ext === ".tex") {
+      const candidatePdf = path10.join(
+        path10.dirname(target),
+        `${path10.basename(target, ext)}.pdf`
+      );
+      const shouldBuild = options.build !== false || !fs8.existsSync(candidatePdf);
+      if (shouldBuild) {
+        console.log(pc4.bold(`Compiling ${relTarget} (2-pass pdfLaTeX)...`));
+        const buildResult = await compileTexFile({
+          texFile: target,
+          stylesDir: resolveStylesDir(target),
+          passes: 2,
+          clean: Boolean(options.clean)
+        });
+        if (!buildResult.success) {
+          failures++;
+          console.error(pc4.red(`  [FAIL] LaTeX compilation failed for ${relTarget}:`));
+          if (buildResult.errorExcerpt) {
+            console.error(pc4.dim(buildResult.errorExcerpt));
+          }
+          continue;
+        }
+        pdfPath = buildResult.pdfPath;
+      } else {
+        pdfPath = candidatePdf;
+      }
+    } else if (ext !== ".pdf") {
+      failures++;
+      console.error(
+        pc4.red(`  [FAIL] Unsupported file type "${ext}" for ${relTarget} (expected .tex or .pdf).`)
+      );
+      continue;
+    }
+    const outPath = options.output ? path10.resolve(options.output) : defaultDocxPath(pdfPath, exact);
+    const relOut = path10.relative(process.cwd(), outPath) || outPath;
+    const modeLabel = exact ? `exact 1:1 (${dpi} DPI)` : `editable (${rawEngine})`;
+    console.log(pc4.bold(`Exporting ${relOut} [${modeLabel}]...`));
+    if (!exact && process.platform === "win32" && (rawEngine === "auto" || rawEngine === "word")) {
+      console.log(
+        pc4.dim(
+          `  (First time only: if Microsoft Word shows a PDF conversion dialog, click OK and check "Don't show this message again".)`
+        )
+      );
+    }
+    try {
+      const result = await exportPdfToDocx({
+        pdfPath,
+        outputPath: outPath,
+        exact,
+        dpi,
+        engine: rawEngine
+      });
+      const pagesInfo = result.pageCount ? `, ${result.pageCount} page(s)` : "";
+      console.log(
+        pc4.green(`  [OK] ${relOut}`) + pc4.dim(` (${result.mode} via ${result.engineUsed}${pagesInfo})`)
+      );
+    } catch (err) {
+      failures++;
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(pc4.red(`  [FAIL] ${message}`));
+    }
+  }
+  if (failures > 0) {
+    process.exit(1);
+  }
+}
+
+// src/commands/init.ts
+import path11 from "path";
+import * as p2 from "@clack/prompts";
+import pc5 from "picocolors";
 function exitIfCancelled(value) {
   if (p2.isCancel(value)) {
     p2.cancel("Operation cancelled.");
@@ -994,7 +1634,7 @@ async function runInitCommand(directoryArg, options) {
   const manifest = loadKitManifest();
   const isNonInteractive = Boolean(options.yes || options.docs || options.preset);
   if (!isNonInteractive) {
-    p2.intro(pc4.bgBlue(pc4.white(" MICTO Angono LGU \u2014 Document Workspace Generator ")));
+    p2.intro(pc5.bgBlue(pc5.white(" MICTO Angono LGU \u2014 Document Workspace Generator ")));
   }
   let targetDirInput = directoryArg;
   if (!targetDirInput) {
@@ -1014,8 +1654,8 @@ async function runInitCommand(directoryArg, options) {
       );
     }
   }
-  const targetDir = path9.resolve(process.cwd(), targetDirInput);
-  const defaultProjectName = options.name ?? path9.basename(targetDir);
+  const targetDir = path11.resolve(process.cwd(), targetDirInput);
+  const defaultProjectName = options.name ?? path11.basename(targetDir);
   let projectName = defaultProjectName;
   if (!isNonInteractive && !options.name) {
     projectName = exitIfCancelled(
@@ -1151,38 +1791,37 @@ async function runInitCommand(directoryArg, options) {
     force: options.force
   });
   s?.stop("MICTO workspace created.");
-  const relDir = path9.relative(process.cwd(), result.targetDir) || ".";
+  const relDir = path11.relative(process.cwd(), result.targetDir) || ".";
   const docLines = result.createdDocs.map(
-    (d) => `  ${pc4.cyan(d.docCode)}  docs/${d.slug}/main.tex  ${pc4.dim(`(${d.template.label})`)}`
+    (d) => `  ${pc5.cyan(d.docCode)}  docs/${d.slug}/main.tex  ${pc5.dim(`(${d.template.label})`)}`
   ).join("\n");
   const summary = [
-    `${pc4.bold("Location:")} ${result.targetDir}`,
-    `${pc4.bold("Templates copied:")} ${result.copiedTemplates.length} selected master template(s) in templates/`,
-    `${pc4.bold("Bundled assets:")} styles/micto-doc.sty, assets/header.png, assets/footer.png${includeAgents ? ", AGENTS.md, .agents/skills/" : ""}`,
+    `${pc5.bold("Location:")} ${result.targetDir}`,
+    `${pc5.bold("Bundled assets:")} styles/micto-doc.sty, assets/header.png, assets/footer.png${includeAgents ? ", AGENTS.md, .agents/skills/" : ""}`,
     "",
-    pc4.bold("Scaffolded documents:"),
+    pc5.bold("Created documents:"),
     docLines,
     "",
-    pc4.bold("Next steps:"),
+    pc5.bold("Next steps:"),
     `  cd ${relDir}`,
     `  micto doctor`,
     `  micto build --all --clean`
   ].join("\n");
   if (!isNonInteractive) {
     p2.note(summary, "Workspace Ready");
-    p2.outro(pc4.green("Done! Open this folder in Antigravity or edit docs/<slug>/main.tex."));
+    p2.outro(pc5.green("Done! Open this folder in Antigravity or edit docs/<slug>/main.tex."));
   } else {
     console.log(summary);
   }
 }
 
 // src/commands/lint.ts
-import path10 from "path";
-import pc5 from "picocolors";
+import path12 from "path";
+import pc6 from "picocolors";
 async function runLintCommand(fileArg, options) {
   const targets = [];
   if (fileArg && !options.all) {
-    targets.push(path10.resolve(process.cwd(), fileArg));
+    targets.push(path12.resolve(process.cwd(), fileArg));
   } else {
     const workspaceRoot = findWorkspaceRoot();
     if (!workspaceRoot) {
@@ -1193,37 +1832,37 @@ async function runLintCommand(fileArg, options) {
     targets.push(...await findWorkspaceTexFiles(workspaceRoot));
   }
   if (targets.length === 0) {
-    console.log(pc5.yellow("No .tex files found to lint."));
+    console.log(pc6.yellow("No .tex files found to lint."));
     return;
   }
   let totalErrors = 0;
   let totalWarnings = 0;
   for (const file of targets) {
     const result = await lintTexFile(file);
-    const rel = path10.relative(process.cwd(), result.file) || result.file;
+    const rel = path12.relative(process.cwd(), result.file) || result.file;
     if (result.issues.length === 0) {
-      console.log(`${pc5.green("PASS")} ${rel}`);
+      console.log(`${pc6.green("PASS")} ${rel}`);
       continue;
     }
     const errors = result.issues.filter((i) => i.severity === "error");
     const warnings = result.issues.filter((i) => i.severity === "warning");
     totalErrors += errors.length;
     totalWarnings += warnings.length;
-    const badge = errors.length > 0 ? pc5.red("FAIL") : pc5.yellow("WARN");
+    const badge = errors.length > 0 ? pc6.red("FAIL") : pc6.yellow("WARN");
     console.log(`${badge} ${rel} (${errors.length} error(s), ${warnings.length} warning(s))`);
     for (const issue of result.issues) {
-      const label = issue.severity === "error" ? pc5.red("error") : pc5.yellow("warn ");
+      const label = issue.severity === "error" ? pc6.red("error") : pc6.yellow("warn ");
       console.log(
-        `  ${pc5.dim(`L${String(issue.line).padStart(3, " ")}`)} ${label} [${issue.rule}] ${issue.message}`
+        `  ${pc6.dim(`L${String(issue.line).padStart(3, " ")}`)} ${label} [${issue.rule}] ${issue.message}`
       );
     }
   }
   console.log("");
   if (totalErrors === 0 && totalWarnings === 0) {
-    console.log(pc5.green(`Checked ${targets.length} file(s): ready for final build.`));
+    console.log(pc6.green(`Checked ${targets.length} file(s): ready for final build.`));
   } else {
     console.log(
-      `Summary: ${pc5.red(`${totalErrors} error(s)`)}, ${pc5.yellow(`${totalWarnings} warning(s)`)} across ${targets.length} file(s).`
+      `Summary: ${pc6.red(`${totalErrors} error(s)`)}, ${pc6.yellow(`${totalWarnings} warning(s)`)} across ${targets.length} file(s).`
     );
     if (totalErrors > 0 || options.strict && totalWarnings > 0) {
       process.exitCode = 1;
@@ -1232,26 +1871,26 @@ async function runLintCommand(fileArg, options) {
 }
 
 // src/commands/list.ts
-import pc6 from "picocolors";
+import pc7 from "picocolors";
 function runListCommand() {
   const manifest = loadKitManifest();
-  console.log(pc6.bold("Official MICTO Angono LGU Templates:\n"));
+  console.log(pc7.bold("Official MICTO Angono LGU Templates:\n"));
   for (const t of manifest.templates) {
     console.log(
-      `  ${pc6.cyan(t.id.padEnd(10))} ${pc6.dim(`[${t.number}]`)} ${pc6.bold(t.label)} ${pc6.dim(`(${t.codePrefix}, ${t.mode})`)}`
+      `  ${pc7.cyan(t.id.padEnd(10))} ${pc7.dim(`[${t.number}]`)} ${pc7.bold(t.label)} ${pc7.dim(`(${t.codePrefix}, ${t.mode})`)}`
     );
-    console.log(`             ${pc6.dim(t.description)}`);
+    console.log(`             ${pc7.dim(t.description)}`);
   }
-  console.log(pc6.bold("\nWorkflow Presets (use with --preset <id>):\n"));
+  console.log(pc7.bold("\nWorkflow Presets (use with --preset <id>):\n"));
   for (const pr of manifest.presets) {
     console.log(
-      `  ${pc6.green(pr.id.padEnd(13))} ${pc6.bold(pr.label)} ${pc6.dim(`-> ${pr.templates.join(", ")}`)}`
+      `  ${pc7.green(pr.id.padEnd(13))} ${pc7.bold(pr.label)} ${pc7.dim(`-> ${pr.templates.join(", ")}`)}`
     );
   }
 }
 
 // src/commands/sync.ts
-import pc7 from "picocolors";
+import pc8 from "picocolors";
 async function runSyncCommand(options) {
   const workspaceRoot = findWorkspaceRoot();
   if (!workspaceRoot) {
@@ -1262,17 +1901,16 @@ async function runSyncCommand(options) {
   const result = await syncWorkspace({
     workspaceRoot,
     includeAgents: options.agents,
-    syncTemplates: Boolean(options.templates),
     dryRun: Boolean(options.dryRun)
   });
-  const prefix = options.dryRun ? pc7.yellow("[DRY RUN] Would update") : pc7.green("Synced");
+  const prefix = options.dryRun ? pc8.yellow("[DRY RUN] Would update") : pc8.green("Synced");
   console.log(
-    `${prefix} workspace (${pc7.dim(`v${result.fromVersion} -> v${result.toVersion}`)}):`
+    `${prefix} workspace (${pc8.dim(`v${result.fromVersion} -> v${result.toVersion}`)}):`
   );
   for (const item of result.updatedItems) {
     console.log(`  - ${item}`);
   }
-  console.log(pc7.dim("\nYour docs/ folder was left untouched."));
+  console.log(pc8.dim("\nYour docs/ folder was left untouched."));
 }
 
 // src/cli.ts
@@ -1280,7 +1918,7 @@ var program = new Command();
 program.name("micto").description(
   "CLI tool to scaffold, lint, build, and maintain official MICTO Angono LGU LaTeX documents and Antigravity AI agent skills."
 ).version(loadPackageVersion());
-program.command("init [directory]").description("Create a self-contained MICTO document workspace with selected templates, assets, styles, and AI skills").option("-d, --docs <ids>", "Comma-separated template IDs (e.g. proposal,tor,letter)").option("-p, --preset <id>", "Use a preset bundle (procurement, it-ops, executive, planning, full)").option("-n, --name <title>", "Project display title").option("--office <code>", "Office prefix for control codes (default: MICTO)").option("--year <year>", "Control code year (default: current year)").option("--no-letterhead", "Configure templates with noletterhead (for pre-printed paper)").option("--no-agents", "Omit AGENTS.md and .agents/skills/ from the generated workspace").option("--signatory-name <name>", "Default signatory full name").option("--signatory-title <title>", "Default signatory title/designation").option("-y, --yes", "Non-interactive mode using defaults").option("-f, --force", "Allow scaffolding into a non-empty directory").action(async (directory, opts, cmd) => {
+program.command("init [directory]").description("Create a self-contained MICTO document workspace with working documents, assets, styles, and AI skills").option("-d, --docs <ids>", "Comma-separated template IDs (e.g. proposal,tor,letter)").option("-p, --preset <id>", "Use a preset bundle (procurement, it-ops, executive, planning, full)").option("-n, --name <title>", "Project display title").option("--office <code>", "Office prefix for control codes (default: MICTO)").option("--year <year>", "Control code year (default: current year)").option("--no-letterhead", "Configure templates with noletterhead (for pre-printed paper)").option("--no-agents", "Omit AGENTS.md and .agents/skills/ from the generated workspace").option("--signatory-name <name>", "Default signatory full name").option("--signatory-title <title>", "Default signatory title/designation").option("-y, --yes", "Non-interactive mode using defaults").option("-f, --force", "Allow scaffolding into a non-empty directory").action(async (directory, opts, cmd) => {
   const letterhead = cmd.getOptionValueSource("letterhead") === "cli" ? opts.letterhead : void 0;
   const agents = cmd.getOptionValueSource("agents") === "cli" ? opts.agents : void 0;
   await runInitCommand(directory, { ...opts, letterhead, agents });
@@ -1292,13 +1930,16 @@ program.command("add [template] [name]").description("Scaffold a new document in
 program.command("build [file]").description("Compile a MICTO LaTeX document (or all docs/) cleanly with 2-pass pdfLaTeX").option("-a, --all", "Compile all .tex files under docs/").option("-c, --clean", "Remove auxiliary LaTeX build files after compilation").option("--passes <count>", "Number of pdfLaTeX passes (default: 2)", "2").option("-w, --watch", "Watch the target .tex file and recompile on save").action(async (file, opts) => {
   await runBuildCommand(file, opts);
 });
+program.command("export [file]").description("Export a MICTO document (.tex or .pdf) to Word (.docx): editable via MS Word/pdf2docx/LibreOffice or exact 1:1 visual pages").option("-a, --all", "Export all .tex files under docs/").option("-o, --output <path>", "Custom output .docx path (single-file mode)").option("--exact", "Produce exact 1:1 pixel-identical A4 .docx pages (non-editable 300 DPI images)").option("--dpi <number>", "Raster DPI for --exact mode (default: 300)", "300").option("--engine <engine>", "Editable converter engine: auto, word, pdf2docx, libreoffice", "auto").option("--no-build", "Skip pdfLaTeX build and reuse existing .pdf").option("-c, --clean", "Remove auxiliary LaTeX files after compiling").action(async (file, opts) => {
+  await runExportCommand(file, opts);
+});
 program.command("lint [file]").description("Check .tex files for leftover \\note{}, [TBD], or unfilled template placeholders").option("-a, --all", "Lint all .tex files under docs/").option("--strict", "Exit with non-zero code on warnings as well as errors").action(async (file, opts) => {
   await runLintCommand(file, opts);
 });
 program.command("doctor").description("Verify Node.js, pdfLaTeX, and required TeX packages for micto-doc.sty").action(async () => {
   await runDoctorCommand();
 });
-program.command("sync").description("Refresh styles/, assets/, AGENTS.md, and .agents/skills/ from the installed CLI without touching docs/").option("--no-agents", "Skip syncing AGENTS.md and .agents/skills/").option("--templates", "Also refresh selected master files in templates/").option("--dry-run", "Show what would be updated without modifying files").action(async (opts, cmd) => {
+program.command("sync").description("Refresh styles/, assets/, AGENTS.md, and .agents/skills/ from the installed CLI without touching docs/").option("--no-agents", "Skip syncing AGENTS.md and .agents/skills/").option("--dry-run", "Show what would be updated without modifying files").action(async (opts, cmd) => {
   const agents = cmd.getOptionValueSource("agents") === "cli" ? opts.agents : void 0;
   await runSyncCommand({ ...opts, agents });
 });
@@ -1307,6 +1948,6 @@ program.command("list").alias("ls").description("List all available MICTO docume
 });
 program.parseAsync(process.argv).catch((err) => {
   const message = err instanceof Error ? err.message : String(err);
-  console.error(pc8.red(`Error: ${message}`));
+  console.error(pc9.red(`Error: ${message}`));
   process.exit(1);
 });

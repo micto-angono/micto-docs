@@ -10,28 +10,28 @@ description: >-
 
 # MICTO Document Authoring Workflow
 
-## 1. Select the Right Template
+## 1. Select the Right Document Type
 
-Map the user's request to the matching master template in `templates/`:
+Map the user's request to the matching MICTO template ID (bundled in the `micto` CLI; run `micto list` to inspect all options):
 
-| Document Need | Template File | `micto-doc` Mode |
+| Document Need | Template ID (`micto add <id>`) | `micto-doc` Mode |
 | :--- | :--- | :--- |
-| External/inter-office correspondence, endorsements, transmittals | `templates/01-official-letter.tex` | `letter` |
-| Strategic ICT plan, ISSP chapter, annual work plan, migration roadmap | `templates/02-ict-plan.tex` | `report` |
-| Feasibility study, needs assessment, technology evaluation, formal research | `templates/03-research-assessment.tex` | `formal` |
-| System architecture, network/VLAN doc, API guide, SOP, deployment runbook | `templates/04-technical-documentation.tex` | `report` |
-| Project proposal, budget/AIP justification, new system pitch | `templates/05-project-proposal.tex` | `report` |
-| Internal LGU memorandum, maintenance notice, policy directive | `templates/06-memorandum.tex` | `letter` |
-| 1--2 page leadership / Mayor / Sangguniang Bayan decision brief | `templates/07-executive-brief.tex` | `compact` |
-| Outage, security, or data privacy incident & post-mortem report | `templates/08-incident-report.tex` | `report` |
-| Meeting minutes, TWG record, action item log | `templates/09-minutes-of-meeting.tex` | `report` |
-| Hardware/software procurement Technical Specifications / TOR | `templates/10-technical-specs-tor.tex` | `report` |
+| External/inter-office correspondence, endorsements, transmittals | `letter` | `letter` |
+| Strategic ICT plan, ISSP chapter, annual work plan, migration roadmap | `plan` | `report` |
+| Feasibility study, needs assessment, technology evaluation, formal research | `research` | `formal` |
+| System architecture, network/VLAN doc, API guide, SOP, deployment runbook | `doc` | `report` |
+| Project proposal, budget/AIP justification, new system pitch | `proposal` | `report` |
+| Internal LGU memorandum, maintenance notice, policy directive | `memo` | `letter` |
+| 1--2 page leadership / Mayor / Sangguniang Bayan decision brief | `brief` | `compact` |
+| Outage, security, or data privacy incident & post-mortem report | `incident` | `report` |
+| Meeting minutes, TWG record, action item log | `minutes` | `report` |
+| Hardware/software procurement Technical Specifications / TOR | `tor` | `report` |
 
 If a requested document does not fit one of the 10 templates verbatim (e.g., Data Sharing Agreement cover brief, Service Level Agreement, User Acceptance Testing sign-off sheet), start from the closest template (`report` or `letter` mode) and adapt the sections cleanly while keeping `micto-doc.sty`.
 
-## 2. Scaffold Into `docs/`
+## 2. Create or Edit the Working Document in `docs/`
 
-Never overwrite master templates in `templates/`. Create a working folder under `docs/<slug>/`:
+Each deliverable lives in its own folder under `docs/<slug>/main.tex`. If the workspace already has your document in `docs/`, edit it directly; to add a new document, scaffold it with:
 
 ```powershell
 micto add proposal bpls-gateway-upgrade
@@ -63,7 +63,13 @@ Check for leftover `\note{...}` guide notes, `[TBD: ...]`, and unfilled placehol
 ```powershell
 micto lint docs/<slug>/main.tex
 micto build docs/<slug>/main.tex --clean
+
+# Optional: export to Word (.docx)
+micto export docs/<slug>/main.tex          # editable Word (MS Word / pdf2docx / LibreOffice)
+micto export docs/<slug>/main.tex --exact  # exact 1:1 visual pages (300 DPI, non-editable)
 ```
+
+Live editor preview is preconfigured via `.vscode/settings.json` and `.latexmkrc` (works out of the box with LaTeX Workshop).
 
 Verify:
 - Exit code `0` and zero LaTeX errors in the `.log`

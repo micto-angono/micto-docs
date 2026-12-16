@@ -4,7 +4,6 @@ import { syncWorkspace } from '../core/scaffold.js';
 
 export interface SyncCommandOptions {
   agents?: boolean;
-  templates?: boolean;
   dryRun?: boolean;
 }
 
@@ -19,7 +18,6 @@ export async function runSyncCommand(options: SyncCommandOptions): Promise<void>
   const result = await syncWorkspace({
     workspaceRoot,
     includeAgents: options.agents,
-    syncTemplates: Boolean(options.templates),
     dryRun: Boolean(options.dryRun)
   });
 

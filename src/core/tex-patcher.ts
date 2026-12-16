@@ -47,6 +47,15 @@ function escapeLatexText(value: string): string {
 export function patchTemplateTex(source: string, opts: PatchTexOptions): string {
   let content = source;
 
+  // 0. Ensure relative styles/ search path exists so LaTeX Workshop / raw pdflatex works without TEXINPUTS
+  if (!/\\input@path/.test(content)) {
+    content = content.replace(
+      /\\usepackage(?:\[[^\]]*\])?\{micto-doc\}/,
+      (match) =>
+        `\\makeatletter\\def\\input@path{{../../styles/}{../styles/}{styles/}}\\makeatother\n${match}`
+    );
+  }
+
   // 1. Replace default template control number (e.g. MICTO-PRP-2026-001)
   const defaultCodePattern = new RegExp(
     `MICTO-${opts.template.codePrefix}-\\d{4}-\\d{3}`,

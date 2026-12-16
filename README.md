@@ -11,6 +11,7 @@ Built on A4 formal typography (Helvetica sans-serif, Roman-numeral sections, APA
 Requires **Node.js 20+** and a LaTeX distribution (**MiKTeX** on Windows or **TeX Live** on macOS/Linux) for PDF compilation.
 
 ### Option 1: Install Globally (Recommended)
+
 Replace `<org>/<repo>` with your GitHub organization and repository name:
 
 ```powershell
@@ -26,11 +27,13 @@ micto init my-project
 > **Private Organization Repo?** Colleagues just need GitHub SSH or Git Credential Manager signed in on their machine, and `npm install -g github:<org>/<repo>` works automatically (or use `git+https://github.com/<org>/<repo>.git`).
 
 ### Option 2: Run Without Global Install (`npx`)
+
 ```powershell
 npx github:<org>/<repo> init my-project
 ```
 
 ### Option 3: Local Development / Testing Before Pushing
+
 ```powershell
 npm install
 npm run bundle
@@ -45,7 +48,8 @@ micto --help
 ## CLI Commands
 
 ### 1. `micto init [directory]` — Generate a Self-Contained Document Workspace
-Launches an interactive wizard to choose specific document templates (or a workflow preset) and creates a ready-to-use workspace containing **only your selected templates**, scaffolded starter files in `docs/`, `styles/micto-doc.sty`, `assets/`, `AGENTS.md`, `.agents/skills/`, `.gitignore`, and `micto.config.json`.
+
+Launches an interactive wizard to choose one or more document types (or a workflow preset) and creates a clean workspace containing **only your actual working documents** in `docs/<slug>/main.tex` (named after your project folder when a single document is selected), plus `styles/micto-doc.sty`, `assets/`, `AGENTS.md`, `.agents/skills/`, `.gitignore`, and `micto.config.json`. Master templates stay bundled inside the `micto` CLI so `micto add` can generate additional documents anytime without cluttering your workspace.
 
 ```powershell
 # Interactive wizard
@@ -64,11 +68,13 @@ micto init formal-letters --docs letter,memo --no-letterhead
 Available presets: `procurement` | `it-ops` | `executive` | `planning` | `full`
 
 ### 2. `micto list` — View All Templates & Presets
+
 ```powershell
 micto list
 ```
 
 ### 3. `micto add [template] [name]` — Add a New Document to a Workspace
+
 Scaffolds a new document into `docs/<slug>/main.tex` with an auto-incremented control code (e.g., `MICTO-PRP-2026-002`) and today's formatted date:
 
 ```powershell
@@ -80,6 +86,7 @@ Available template IDs:
 `letter` | `plan` | `research` | `doc` | `proposal` | `memo` | `brief` | `incident` | `minutes` | `tor`
 
 ### 4. `micto lint [file | --all]` — Pre-Build Quality Gate
+
 Scans `.tex` files for leftover `\note{...}` guide notes, `[TBD: ...]` markers, and unfilled `[placeholder]` brackets before generating final PDFs:
 
 ```powershell
@@ -88,6 +95,7 @@ micto lint docs/bpls-gateway-upgrade/main.tex --strict
 ```
 
 ### 5. `micto build [file | --all]` — Cross-Platform 2-Pass pdfLaTeX Build
+
 Automatically sets `TEXINPUTS` for `styles/micto-doc.sty` (Windows, macOS, Linux) and runs `pdflatex` twice so TikZ letterhead overlays, TOC, and `Page X of Y` render cleanly:
 
 ```powershell
@@ -96,19 +104,39 @@ micto build --all --clean
 micto build docs/bpls-gateway-upgrade/main.tex --watch
 ```
 
-### 6. `micto doctor` — Check Local LaTeX Environment
-Verifies Node.js, `pdflatex`, and all required TeX packages used by `styles/micto-doc.sty`:
+### 6. `micto export [file | --all]` — Export to Word (`.docx`)
+
+Compiles the 2-pass PDF (unless `--no-build` or a `.pdf` path is passed) and exports to Microsoft Word `.docx` in either of two modes:
+
+- **Editable Word (default):** Uses installed Microsoft Word's PDF Reflow on Windows (with `pdf2docx` / LibreOffice fallback) for high-fidelity editable tables, paragraphs, and letterhead (~90–98% match).
+- **Exact 1:1 Visual (`--exact`):** Renders every A4 page at 300 DPI (`pdftoppm` / Ghostscript) and embeds full-bleed A4 pages into a standards-compliant `.docx` for 100% pixel-identical submission/printing (non-editable).
+
+```powershell
+# Editable Word (.docx)
+micto export docs/bpls-gateway-upgrade/main.tex
+
+# Exact 1:1 pixel-identical Word (.docx, 300 DPI)
+micto export docs/bpls-gateway-upgrade/main.tex --exact
+
+# Export all documents in docs/
+micto export --all --clean
+```
+
+### 7. `micto doctor` — Check Local LaTeX & Word Export Environment
+
+Verifies Node.js, `pdflatex`, required TeX packages for `styles/micto-doc.sty`, and optional Word export tools (`WINWORD.EXE`, `pdftoppm`, `pdf2docx`, LibreOffice):
 
 ```powershell
 micto doctor
 ```
 
-### 7. `micto sync` — Upgrade Styles, Assets & AI Skills Without Touching `docs/`
-When you pull a newer version of `micto-docs` from GitHub (e.g., updated letterhead banners, `micto-doc.sty`, or `.agents/skills/`), run inside any existing workspace:
+### 8. `micto sync` — Upgrade Styles, Assets, Preview Config & AI Skills Without Touching `docs/`
+
+When you pull a newer version of `micto-docs` from GitHub (e.g., updated letterhead banners, `micto-doc.sty`, `.vscode/settings.json` / `.latexmkrc`, or `.agents/skills/`), run inside any existing workspace:
 
 ```powershell
 micto sync --dry-run   # preview updates
-micto sync             # refresh styles/, assets/, AGENTS.md, .agents/skills/
+micto sync             # refresh styles/, assets/, preview config, AGENTS.md, .agents/skills/
 ```
 
 ---
@@ -122,8 +150,8 @@ micto-docs-template/
 ├── tsconfig.json / tsup.config.ts    # TypeScript + bundler config
 ├── src/
 │   ├── cli.ts                        # CLI entrypoint
-│   ├── commands/                     # init, add, build, lint, doctor, sync, list
-│   └── core/                         # manifest, config, tex-patcher, linter, latex-runner, scaffold
+│   ├── commands/                     # init, add, build, export, lint, doctor, sync, list
+│   └── core/                         # manifest, config, tex-patcher, linter, latex-runner, docx-exporter, scaffold
 ├── AGENTS.md                         # Maintainer rules for developing this CLI & kit repo
 ├── .agents/skills/                   # Maintainer skills (template maintenance & CLI release)
 ├── kit/agents/                       # End-user AGENTS.md + 5 MICTO skills copied by micto init/sync

@@ -16,7 +16,7 @@ Use this workflow whenever modifying `templates/`, `styles/micto-doc.sty`, `asse
 
 Master templates in `templates/` must stay compatible with `src/core/tex-patcher.ts` and `src/core/linter.ts`:
 
-- **Package loading:** Load the style via `\usepackage[<mode>]{micto-doc}` where `<mode>` is one of `letter`, `report`, `formal`, or `compact`. `tex-patcher.ts` injects `,noletterhead` into this exact `\usepackage[...]{micto-doc}` line when `--no-letterhead` is chosen.
+- **Package loading:** Place `\makeatletter\def\input@path{{../../styles/}{../styles/}{styles/}}\makeatother` right before `\usepackage[<mode>]{micto-doc}` (where `<mode>` is `letter`, `report`, `formal`, or `compact`) so LaTeX Workshop preview and raw `pdflatex` find `styles/micto-doc.sty` without needing `TEXINPUTS`. `tex-patcher.ts` injects `,noletterhead` into this `\usepackage[...]{micto-doc}` line when `--no-letterhead` is chosen.
 - **Control code token:** Include a default control number matching `MICTO-<codePrefix>-YYYY-001` (e.g., `MICTO-PRP-2026-001`) so `tex-patcher.ts` replaces it with the auto-incremented workspace code.
 - **Date token:** Use `[DD Month YYYY]` where the current official date should be substituted on `micto init` / `micto add`.
 - **PDF metadata:** Include `pdftitle={...}` inside `\hypersetup{...}` so `--title` overrides work cleanly.

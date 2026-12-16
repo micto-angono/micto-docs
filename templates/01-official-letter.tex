@@ -2,10 +2,11 @@
 % MICTO Angono LGU Template 01: Official Letter
 % Use for: External correspondence, inter-office letters, endorsements,
 %          transmittals, vendor communications, and formal requests.
-% Compile twice with pdfLaTeX (via scripts/build.ps1 or TEXINPUTS).
+% Compile twice with pdfLaTeX (via micto build or LaTeX Workshop preview).
 % =====================================================================
 
 \documentclass[11pt,a4paper]{article}
+\makeatletter\def\input@path{{../../styles/}{../styles/}{styles/}}\makeatother
 \usepackage[letter]{micto-doc}
 
 \mictodoccode{MICTO-LTR-2026-001}

@@ -4,6 +4,7 @@ import pc from 'picocolors';
 import { runAddCommand } from './commands/add.js';
 import { runBuildCommand } from './commands/build.js';
 import { runDoctorCommand } from './commands/doctor.js';
+import { runExportCommand } from './commands/export.js';
 import { runInitCommand } from './commands/init.js';
 import { runLintCommand } from './commands/lint.js';
 import { runListCommand } from './commands/list.js';
@@ -21,7 +22,7 @@ program
 
 program
   .command('init [directory]')
-  .description('Create a self-contained MICTO document workspace with selected templates, assets, styles, and AI skills')
+  .description('Create a self-contained MICTO document workspace with working documents, assets, styles, and AI skills')
   .option('-d, --docs <ids>', 'Comma-separated template IDs (e.g. proposal,tor,letter)')
   .option('-p, --preset <id>', 'Use a preset bundle (procurement, it-ops, executive, planning, full)')
   .option('-n, --name <title>', 'Project display title')
@@ -65,6 +66,20 @@ program
   });
 
 program
+  .command('export [file]')
+  .description('Export a MICTO document (.tex or .pdf) to Word (.docx): editable via MS Word/pdf2docx/LibreOffice or exact 1:1 visual pages')
+  .option('-a, --all', 'Export all .tex files under docs/')
+  .option('-o, --output <path>', 'Custom output .docx path (single-file mode)')
+  .option('--exact', 'Produce exact 1:1 pixel-identical A4 .docx pages (non-editable 300 DPI images)')
+  .option('--dpi <number>', 'Raster DPI for --exact mode (default: 300)', '300')
+  .option('--engine <engine>', 'Editable converter engine: auto, word, pdf2docx, libreoffice', 'auto')
+  .option('--no-build', 'Skip pdfLaTeX build and reuse existing .pdf')
+  .option('-c, --clean', 'Remove auxiliary LaTeX files after compiling')
+  .action(async (file, opts) => {
+    await runExportCommand(file, opts);
+  });
+
+program
   .command('lint [file]')
   .description('Check .tex files for leftover \\note{}, [TBD], or unfilled template placeholders')
   .option('-a, --all', 'Lint all .tex files under docs/')
@@ -84,7 +99,6 @@ program
   .command('sync')
   .description('Refresh styles/, assets/, AGENTS.md, and .agents/skills/ from the installed CLI without touching docs/')
   .option('--no-agents', 'Skip syncing AGENTS.md and .agents/skills/')
-  .option('--templates', 'Also refresh selected master files in templates/')
   .option('--dry-run', 'Show what would be updated without modifying files')
   .action(async (opts, cmd) => {
     const agents =

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { detectDocxTools } from './docx-exporter.js';
 
 export interface CompileOptions {
   texFile: string;
@@ -142,6 +143,7 @@ export async function compileTexFile(
 export interface DoctorCheckResult {
   name: string;
   ok: boolean;
+  optional?: boolean;
   detail: string;
 }
 
@@ -222,6 +224,37 @@ export async function runDoctorChecks(): Promise<DoctorCheckResult[]> {
       detail: 'kpsewhich not found (cannot verify TeX packages automatically)'
     });
   }
+
+  // 4. Optional Word (.docx) export tools
+  const docxTools = await detectDocxTools();
+  const editableEngines: string[] = [];
+  if (docxTools.wordAvailable) editableEngines.push('Microsoft Word');
+  if (docxTools.pdf2docxAvailable) editableEngines.push('pdf2docx');
+  if (docxTools.libreOfficeCommand) editableEngines.push(docxTools.libreOfficeCommand);
+
+  results.push({
+    name: 'Word export (editable .docx)',
+    ok: editableEngines.length > 0,
+    optional: true,
+    detail:
+      editableEngines.length > 0
+        ? `Available: ${editableEngines.join(', ')}`
+        : 'None found (optional — install Microsoft Word, pdf2docx, or LibreOffice)'
+  });
+
+  const exactEngines: string[] = [];
+  if (docxTools.pdftoppmAvailable) exactEngines.push('pdftoppm');
+  if (docxTools.ghostscriptCommand) exactEngines.push(docxTools.ghostscriptCommand);
+
+  results.push({
+    name: 'Word export (--exact 1:1 .docx)',
+    ok: exactEngines.length > 0,
+    optional: true,
+    detail:
+      exactEngines.length > 0
+        ? `Available: ${exactEngines.join(', ')}`
+        : 'None found (optional — install TeX Live/Poppler pdftoppm or Ghostscript)'
+  });
 
   return results;
 }

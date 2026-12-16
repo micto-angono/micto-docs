@@ -12,9 +12,13 @@ export async function runDoctorCommand(): Promise<void> {
   let failed = 0;
 
   for (const check of checks) {
-    const icon = check.ok ? pc.green('OK  ') : pc.red('FAIL');
+    const icon = check.ok
+      ? pc.green('OK  ')
+      : check.optional
+        ? pc.yellow('OPT ')
+        : pc.red('FAIL');
     console.log(`  ${icon} ${pc.bold(check.name)}: ${check.detail}`);
-    if (!check.ok) failed++;
+    if (!check.ok && !check.optional) failed++;
   }
 
   console.log('');
