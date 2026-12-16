@@ -188,6 +188,10 @@ npm install -g github:micto-angono/micto-docs
 
 ---
 
+## Maintainer
+
+- **[@nehry-micto](https://github.com/nehry-micto)** — Municipal Information and Communication Technology Office (MICTO), Municipality of Angono, Rizal
+
 ## License
 
 - **Code, LaTeX Style, Templates & Agent Skills:** Licensed under the [MIT License](LICENSE).

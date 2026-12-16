@@ -1,7 +1,19 @@
 {
   "name": "micto-docs",
   "version": "1.1.0",
-  "description": "CLI tool to scaffold, lint, build, and maintain official MICTO Angono LGU LaTeX documents and Antigravity AI agent skills.",
+  "description": "Official LaTeX document CLI, branded template kit, native Word (.docx) exporter, and AI agent skills for MICTO Angono, Rizal.",
+  "author": {
+    "name": "nehry-micto",
+    "url": "https://github.com/nehry-micto"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/micto-angono/micto-docs.git"
+  },
+  "homepage": "https://github.com/micto-angono/micto-docs#readme",
+  "bugs": {
+    "url": "https://github.com/micto-angono/micto-docs/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=20.0.0"
