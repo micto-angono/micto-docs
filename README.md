@@ -12,24 +12,22 @@ Requires **Node.js 20+** and a LaTeX distribution (**MiKTeX** on Windows or **Te
 
 ### Option 1: Install Globally (Recommended)
 
-Replace `<org>/<repo>` with your GitHub organization and repository name:
-
 ```powershell
-npm install -g github:<org>/<repo>
+npm install -g github:micto-angono/micto-docs
 ```
 
 Once installed globally, colleagues can run `micto` from any directory:
 
 ```powershell
-micto init my-project
+micto init ict-training-proposal
 ```
 
-> **Private Organization Repo?** Colleagues just need GitHub SSH or Git Credential Manager signed in on their machine, and `npm install -g github:<org>/<repo>` works automatically (or use `git+https://github.com/<org>/<repo>.git`).
+> **Private Organization Repo?** Colleagues just need GitHub SSH or Git Credential Manager signed in on their machine, and `npm install -g github:micto-angono/micto-docs` works automatically (or use `git+https://github.com/micto-angono/micto-docs.git`).
 
 ### Option 2: Run Without Global Install (`npx`)
 
 ```powershell
-npx github:<org>/<repo> init my-project
+npx github:micto-angono/micto-docs init ict-training-proposal
 ```
 
 ### Option 3: Local Development / Testing Before Pushing
@@ -41,7 +39,7 @@ npm link
 micto --help
 ```
 
-> **Note for maintainers:** `dist/cli.js` is committed to Git and `package.json` intentionally avoids `prepare`/`build` lifecycle scripts so `npm install -g github:<org>/<repo>` installs directly without triggering npm's git-dependency preparation step. Re-run `npm run bundle` and commit `dist/cli.js` whenever `src/` changes.
+> **Note for maintainers:** `dist/cli.js` is committed to Git and `package.json` intentionally avoids `prepare`/`build` lifecycle scripts so `npm install -g github:micto-angono/micto-docs` installs directly without triggering npm's git-dependency preparation step. Re-run `npm run bundle` and commit `dist/cli.js` whenever `src/` changes.
 
 ---
 
@@ -52,17 +50,20 @@ micto --help
 Launches an interactive wizard to choose one or more document types (or a workflow preset) and creates a clean workspace containing **only your actual working documents** in `docs/<slug>/main.tex` (named after your project folder when a single document is selected), plus `styles/micto-doc.sty`, `assets/`, `AGENTS.md`, `.agents/skills/`, `.gitignore`, and `micto.config.json`. Master templates stay bundled inside the `micto` CLI so `micto add` can generate additional documents anytime without cluttering your workspace.
 
 ```powershell
-# Interactive wizard
-micto init bpls-2026-upgrade
+# Interactive wizard (choose any letter, memo, proposal, report, or preset)
+micto init ict-training-proposal
 
-# Non-interactive with specific templates
-micto init bpls-2026-upgrade --docs proposal,tor,letter
+# Single working document (creates docs/ict-training-proposal/main.tex)
+micto init ict-training-proposal --docs proposal
+
+# Multiple documents (e.g., proposal + TOR + transmittal letter)
+micto init network-modernization-2026 --docs proposal,tor,letter
 
 # Non-interactive with a workflow preset
 micto init q3-procurement --preset procurement
 
 # Pre-printed physical MICTO letterhead mode (omits digital header/footer images)
-micto init formal-letters --docs letter,memo --no-letterhead
+micto init official-letters --docs letter,memo --no-letterhead
 ```
 
 Available presets: `procurement` | `it-ops` | `executive` | `planning` | `full`
@@ -78,8 +79,9 @@ micto list
 Scaffolds a new document into `docs/<slug>/main.tex` with an auto-incremented control code (e.g., `MICTO-PRP-2026-002`) and today's formatted date:
 
 ```powershell
-micto add proposal bpls-gateway-upgrade
-micto add letter isp-failover-request --title "Request for Dual-ISP Failover"
+micto add proposal ict-equipment-proposal
+micto add letter endorsement-letter --title "Endorsement of FY 2026 ICT Training Program"
+micto add memo network-maintenance-advisory
 ```
 
 Available template IDs:
@@ -91,17 +93,18 @@ Scans `.tex` files for leftover `\note{...}` guide notes, `[TBD: ...]` markers, 
 
 ```powershell
 micto lint --all
-micto lint docs/bpls-gateway-upgrade/main.tex --strict
+micto lint docs/ict-training-proposal/main.tex --strict
 ```
 
-### 5. `micto build [file | --all]` — Cross-Platform 2-Pass pdfLaTeX Build
+### 5. `micto build [file | --all]` — Cross-Platform 2-Pass pdfLaTeX Build & Live Preview
 
-Automatically sets `TEXINPUTS` for `styles/micto-doc.sty` (Windows, macOS, Linux) and runs `pdflatex` twice so TikZ letterhead overlays, TOC, and `Page X of Y` render cleanly:
+Automatically sets `TEXINPUTS` for `styles/micto-doc.sty` (Windows, macOS, Linux) and runs `pdflatex` twice so TikZ letterhead overlays, TOC, and `Page X of Y` render cleanly. Every generated workspace also includes `.vscode/settings.json` and `.latexmkrc` so **LaTeX Workshop** live preview works out of the box on save.
 
 ```powershell
-micto build docs/bpls-gateway-upgrade/main.tex --clean
+micto build docs/ict-training-proposal/main.tex --clean
+micto build docs/endorsement-letter/main.tex --clean
 micto build --all --clean
-micto build docs/bpls-gateway-upgrade/main.tex --watch
+micto build docs/ict-training-proposal/main.tex --watch
 ```
 
 ### 6. `micto export [file | --all]` — Export to Word (`.docx`)
@@ -113,10 +116,11 @@ Compiles the 2-pass PDF (unless `--no-build` or a `.pdf` path is passed) and exp
 
 ```powershell
 # Editable Word (.docx)
-micto export docs/bpls-gateway-upgrade/main.tex
+micto export docs/ict-training-proposal/main.tex
+micto export docs/endorsement-letter/main.tex
 
 # Exact 1:1 pixel-identical Word (.docx, 300 DPI)
-micto export docs/bpls-gateway-upgrade/main.tex --exact
+micto export docs/ict-training-proposal/main.tex --exact
 
 # Export all documents in docs/
 micto export --all --clean
@@ -172,12 +176,12 @@ git init
 git add .
 git commit -m "feat: add MICTO Angono LGU document CLI and template kit"
 git branch -M main
-git remote add origin https://github.com/<org>/<repo>.git
+git remote add origin https://github.com/micto-angono/micto-docs.git
 git push -u origin main
 ```
 
 Once pushed, colleagues install with:
 
 ```powershell
-npm install -g github:<org>/<repo>
+npm install -g github:micto-angono/micto-docs
 ```
