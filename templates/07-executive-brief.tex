@@ -1,0 +1,80 @@
+% =====================================================================
+% MICTO Angono LGU Template 07: 1--2 Page Executive / Decision Brief
+% Uses compact mode of micto-doc.sty for crisp leadership briefings.
+% Use for: Mayor's briefing, Sangguniang Bayan brief, quick architecture
+%          decision brief, budget defense summary.
+% =====================================================================
+
+\documentclass[10pt,a4paper]{article}
+\usepackage[compact]{micto-doc}
+
+\mictodoccode{MICTO-BRF-2026-001}
+\hypersetup{
+  pdftitle={MICTO Executive Brief},
+  pdfauthor={Municipal Information and Communication Technology Office}
+}
+
+\begin{document}
+
+\mictotitleblock
+  {Executive Brief --- Decision Summary}
+  {[CONCISE DECISION OR PROJECT TITLE]}
+  {[One-line summary of the decision needed, impact, and timeline]}
+
+\begin{mictometa}
+\textbf{Prepared For:} & [Office of the Municipal Mayor] & \textbf{Date:} & [DD Month YYYY] \\ \hline
+\textbf{Prepared By:} & MICTO, Angono, Rizal & \textbf{Action Needed:} & [Approval / Endorsement / Info] \\ \hline
+\end{mictometa}
+
+% =====================================================================
+\section{Bottom Line Up Front (BLUF)}
+
+[State the core recommendation, cost/resource impact, and urgency in 3--4 plain sentences so an executive reading only this section understands the decision.]
+
+% =====================================================================
+\section{Current Situation vs. Recommended Action}
+
+\begin{table}[H]
+\caption{Comparison of Current State and Proposed State}
+\label{tab:brf-comp}
+\footnotesize\setstretch{1.05}
+\begin{tabularx}{\textwidth}{|P{0.22\textwidth}|L|L|}
+\hline
+\headrow \textbf{Dimension} & \textbf{Current State (As-Is)} & \textbf{Recommended State (To-Be)} \\ \hline
+Service Reliability & [e.g., Single point of failure] & [e.g., Redundant failover path] \\ \hline
+Security \& Privacy & [e.g., Direct exposure] & [e.g., Segmented VLAN + HTTPS] \\ \hline
+Operational Impact & [e.g., Manual intervention required] & [e.g., Automated monitoring] \\ \hline
+Estimated Cost & [Baseline / recurring risk] & [PHP 0.00 / within existing budget] \\ \hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Key Risks and Mitigations}
+
+\begin{itemize}
+  \item \textbf{[Risk 1]:} [Mitigation and fallback plan in one crisp sentence.]
+  \item \textbf{[Risk 2]:} [Mitigation and fallback plan in one crisp sentence.]
+\end{itemize}
+
+% =====================================================================
+\section{Immediate Next Steps and Requested Decision}
+
+\begin{enumerate}
+  \item \textbf{Decision Requested:} [Exact approval or directive needed.]
+  \item \textbf{Target Execution Window:} [Date / Quarter and lead owner.]
+  \item \textbf{Verification Milestone:} [How success will be reported back.]
+\end{enumerate}
+
+\vspace{6pt}
+
+\mictosignatorypair
+  {Submitted by:}
+  {[NAME OF MICTO HEAD]}
+  {Department Head, MICTO}
+  {Municipality of Angono, Rizal}
+  {Action / Approval:}
+  {[HON. MUNICIPAL MAYOR]}
+  {Municipal Mayor}
+  {Municipality of Angono, Rizal}
+
+\end{document}

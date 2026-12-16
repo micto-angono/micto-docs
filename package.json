@@ -1,0 +1,49 @@
+{
+  "name": "micto-docs",
+  "version": "1.0.0",
+  "description": "CLI tool to scaffold, lint, build, and maintain official MICTO Angono LGU LaTeX documents and Antigravity AI agent skills.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "micto": "./dist/cli.js",
+    "micto-docs": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "templates",
+    "styles",
+    "assets",
+    "AGENTS.md",
+    ".agents",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "prepare": "tsup",
+    "typecheck": "tsc --noEmit",
+    "dev": "tsup --watch"
+  },
+  "keywords": [
+    "micto",
+    "angono",
+    "lgu",
+    "latex",
+    "cli",
+    "templates",
+    "antigravity"
+  ],
+  "license": "UNLICENSED",
+  "private": false,
+  "dependencies": {
+    "@clack/prompts": "^0.10.1",
+    "commander": "^13.1.0",
+    "picocolors": "^1.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.2"
+  }
+}

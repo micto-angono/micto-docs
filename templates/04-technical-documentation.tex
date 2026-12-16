@@ -1,0 +1,149 @@
+% =====================================================================
+% MICTO Angono LGU Template 04: Technical Documentation / SOP / Runbook
+% Use for: System architecture docs, network/VLAN guides, API specs,
+%          deployment runbooks, backup/recovery SOPs, operations manuals.
+% =====================================================================
+
+\documentclass[11pt,a4paper]{article}
+\usepackage[report]{micto-doc}
+
+\mictodoccode{MICTO-DOC-2026-001}
+\hypersetup{
+  pdftitle={MICTO Technical Documentation},
+  pdfauthor={Municipal Information and Communication Technology Office}
+}
+
+\begin{document}
+
+% ---------------------------------------------------------------- title & metadata
+\mictotitleblock
+  {Technical Documentation --- Architecture and Operations Manual}
+  {[SYSTEM OR INFRASTRUCTURE NAME, E.G., BPLS API INFRASTRUCTURE]}
+  {[Subtitle: Network Topology, Configuration Baseline, Deployment Procedure, and Rollback Runbook]}
+
+\begin{mictometa}
+\textbf{Document ID:} & MICTO-DOC-2026-001 & \textbf{Version:} & 1.0 \\ \hline
+\textbf{System Owner:} & [MICTO / Target Office] & \textbf{Effective Date:} & [DD Month YYYY] \\ \hline
+\textbf{Maintainer:} & [Lead Engineer / SysAdmin] & \textbf{Classification:} & Internal / Official Use \\ \hline
+\end{mictometa}
+
+\begin{mictoinfo}{Document Purpose and Audience}
+This document provides the authoritative architecture baseline, configuration standards, and operational procedures for MICTO system administrators, network engineers, and authorized application maintainers.
+\end{mictoinfo}
+
+% =====================================================================
+\section{System Overview and Scope}
+
+[Describe what the system does, which municipal service it supports, its criticality tier, and its operational boundaries.]
+
+% =====================================================================
+\section{Architecture and Network Topology}
+
+[Summarize traffic flow, security zones/VLANs, DNS endpoints, TLS termination, and upstream/downstream dependencies. Replace the sample TikZ diagram below with the actual architecture.]
+
+\begin{figure}[H]
+\caption{High-Level System and Network Topology}
+\label{fig:doc-topology}
+\centering
+\singlespacing
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  box/.style={draw=MictoBlueDark, fill=white, thick, align=center, inner sep=6pt, minimum width=3.2cm},
+  zone/.style={draw=MictoBlue, fill=MictoTint, thick, align=center, inner sep=6pt, minimum width=3.4cm},
+  arrow/.style={-{Stealth[length=2.4mm]}, thick, color=MictoBlueDark},
+  lbl/.style={font=\sffamily\scriptsize, fill=white, inner sep=2pt}
+]
+\node[box] (client) {\textbf{Clients / Frontend}\\HTTPS (443)};
+\node[zone, right=2.0cm of client] (proxy) {\textbf{Reverse Proxy}\\VLAN [XXX]\\192.168.[X].[Y]};
+\node[zone, right=2.0cm of proxy] (app) {\textbf{App / API Server}\\VLAN [YYY]\\192.168.[Y].[Z]};
+\node[box, right=1.8cm of app] (db) {\textbf{Database}\\Internal Only};
+
+\draw[arrow] (client) -- node[lbl, above=2pt] {TLS} (proxy);
+\draw[arrow] (proxy) -- node[lbl, above=2pt] {ACL} (app);
+\draw[arrow] (app) -- node[lbl, above=2pt] {SQL} (db);
+\end{tikzpicture}%
+}
+\end{figure}
+
+\begin{table}[H]
+\caption{Host, Interface, and Service Inventory}
+\label{tab:doc-inventory}
+\footnotesize\setstretch{1.05}
+\begin{tabularx}{\textwidth}{|P{0.18\textwidth}|P{0.16\textwidth}|P{0.18\textwidth}|P{0.14\textwidth}|L|}
+\hline
+\headrow \textbf{Hostname} & \textbf{VLAN / Zone} & \textbf{IP Address} & \textbf{Port / Proto} & \textbf{Role / Service} \\ \hline
+\code{[proxy-01]} & VLAN [210] & \code{192.168.x.x} & TCP 443 & Nginx TLS termination \& routing \\ \hline
+\code{[app-01]} & VLAN [220] & \code{192.168.x.x} & TCP 5000 & Application backend API \\ \hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Configuration Baseline}
+
+[Document authoritative configuration files, environment variables (never hardcode production secrets!), firewall rules, and systemd units.]
+
+\begin{lstlisting}[caption={Sample Service / Proxy Configuration Snippet},label={lst:sample-conf}]
+# Replace with actual sanitized configuration (never commit real passwords/keys)
+server {
+    listen 443 ssl http2;
+    server_name api.angono.gov.ph;
+    location / {
+        proxy_pass http://192.168.220.102:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+\end{lstlisting}
+
+% =====================================================================
+\section{Standard Operating Procedures}
+
+\subsection{Pre-Deployment Verification}
+\begin{enumerate}
+  \item Confirm current configuration backup and VM snapshot exist.
+  \item Validate syntax (\code{nginx -t}) and inter-VLAN reachability.
+\end{enumerate}
+
+\subsection{Deployment / Cutover Steps}
+\begin{enumerate}
+  \item [Step 1: Exact command or action.]
+  \item [Step 2: Verification check and expected output.]
+\end{enumerate}
+
+\subsection{Rollback Procedure}
+
+\begin{mictowarn}{Rollback Trigger}
+Execute rollback immediately if health checks fail for more than [5] minutes or critical transactions return HTTP 5xx errors after cutover.
+\end{mictowarn}
+
+\begin{enumerate}
+  \item [Step 1: Restore previous configuration / DNS record / firewall rule.]
+  \item [Step 2: Confirm service availability and notify MICTO Head.]
+\end{enumerate}
+
+% =====================================================================
+\section{Revision History and Sign-Off}
+
+\begin{table}[H]
+\caption{Document Revision History}
+\label{tab:doc-history}
+\footnotesize\setstretch{1.05}
+\begin{tabularx}{\textwidth}{|P{0.10\textwidth}|P{0.16\textwidth}|P{0.24\textwidth}|L|}
+\hline
+\headrow \textbf{Version} & \textbf{Date} & \textbf{Author} & \textbf{Summary of Changes} \\ \hline
+1.0 & [DD Month YYYY] & [Author Name] & Initial approved release \\ \hline
+\end{tabularx}
+\end{table}
+
+\mictosignatorypair
+  {Prepared by:}
+  {[NAME OF AUTHOR]}
+  {[Position Title]}
+  {MICTO, Municipality of Angono}
+  {Approved by:}
+  {[NAME OF MICTO HEAD]}
+  {Department Head, MICTO}
+  {Municipality of Angono, Rizal}
+
+\end{document}

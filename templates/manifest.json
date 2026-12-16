@@ -1,0 +1,166 @@
+{
+  "version": "1.0.0",
+  "agency": {
+    "shortName": "MICTO",
+    "fullName": "Municipal Information and Communication Technology Office (MICTO)",
+    "lgu": "Municipality of Angono, Province of Rizal",
+    "address": "M.L. Quezon Avenue, Brgy. San Isidro, Angono, Rizal",
+    "email": "mis@angono.gov.ph",
+    "website": "www.angono.gov.ph"
+  },
+  "presets": [
+    {
+      "id": "procurement",
+      "label": "Procurement Pack",
+      "description": "Project Proposal, Technical Specs / TOR, Official Letter, Memorandum",
+      "templates": ["proposal", "tor", "letter", "memo"]
+    },
+    {
+      "id": "it-ops",
+      "label": "IT Operations Pack",
+      "description": "Technical Documentation / SOP, Incident Report, Memorandum",
+      "templates": ["doc", "incident", "memo"]
+    },
+    {
+      "id": "executive",
+      "label": "Executive & Coordination Pack",
+      "description": "Executive Brief, Minutes of Meeting, Official Letter, Memorandum",
+      "templates": ["brief", "minutes", "letter", "memo"]
+    },
+    {
+      "id": "planning",
+      "label": "Planning & Research Pack",
+      "description": "ICT Plan, Research & Assessment Study, Project Proposal, Executive Brief",
+      "templates": ["plan", "research", "proposal", "brief"]
+    },
+    {
+      "id": "full",
+      "label": "Full MICTO Kit (All 10 Templates)",
+      "description": "All 10 official MICTO Angono LGU document templates",
+      "templates": [
+        "letter",
+        "plan",
+        "research",
+        "doc",
+        "proposal",
+        "memo",
+        "brief",
+        "incident",
+        "minutes",
+        "tor"
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "id": "letter",
+      "number": "01",
+      "file": "01-official-letter.tex",
+      "defaultSlug": "official-letter",
+      "label": "Official Letter",
+      "description": "External correspondence, endorsements, transmittals, formal requests",
+      "codePrefix": "LTR",
+      "mode": "letter",
+      "category": "Correspondence"
+    },
+    {
+      "id": "plan",
+      "number": "02",
+      "file": "02-ict-plan.tex",
+      "defaultSlug": "ict-plan",
+      "label": "ICT Strategic / Operational Plan",
+      "description": "Annual ICT Work Plan, ISSP chapters, roadmaps, DR/BCP plans",
+      "codePrefix": "PLN",
+      "mode": "report",
+      "category": "Planning & Policy"
+    },
+    {
+      "id": "research",
+      "number": "03",
+      "file": "03-research-assessment.tex",
+      "defaultSlug": "research-assessment",
+      "label": "Research, Feasibility & Assessment Study",
+      "description": "Formal double-spaced APA-style feasibility studies & technology evaluations",
+      "codePrefix": "RES",
+      "mode": "formal",
+      "category": "Planning & Policy"
+    },
+    {
+      "id": "doc",
+      "number": "04",
+      "file": "04-technical-documentation.tex",
+      "defaultSlug": "technical-documentation",
+      "label": "Technical Documentation / SOP / Runbook",
+      "description": "Architecture docs, VLAN guides, API specs, backup & deployment SOPs",
+      "codePrefix": "DOC",
+      "mode": "report",
+      "category": "Technical & Operations"
+    },
+    {
+      "id": "proposal",
+      "number": "05",
+      "file": "05-project-proposal.tex",
+      "defaultSlug": "project-proposal",
+      "label": "ICT Project Proposal",
+      "description": "System proposals, hardware modernization bids, AIP funding requests",
+      "codePrefix": "PRP",
+      "mode": "report",
+      "category": "Procurement & Projects"
+    },
+    {
+      "id": "memo",
+      "number": "06",
+      "file": "06-memorandum.tex",
+      "defaultSlug": "memorandum",
+      "label": "Official Memorandum",
+      "description": "Internal LGU circulars, maintenance advisories, policy directives",
+      "codePrefix": "MEM",
+      "mode": "letter",
+      "category": "Correspondence"
+    },
+    {
+      "id": "brief",
+      "number": "07",
+      "file": "07-executive-brief.tex",
+      "defaultSlug": "executive-brief",
+      "label": "Executive / Decision Brief",
+      "description": "1-2 page compact Mayor / Sangguniang Bayan leadership briefings",
+      "codePrefix": "BRF",
+      "mode": "compact",
+      "category": "Executive & Governance"
+    },
+    {
+      "id": "incident",
+      "number": "08",
+      "file": "08-incident-report.tex",
+      "defaultSlug": "incident-report",
+      "label": "IT / Security Incident & Post-Mortem Report",
+      "description": "Service outages, network disruptions, security & data privacy incidents",
+      "codePrefix": "INC",
+      "mode": "report",
+      "category": "Technical & Operations"
+    },
+    {
+      "id": "minutes",
+      "number": "09",
+      "file": "09-minutes-of-meeting.tex",
+      "defaultSlug": "minutes-of-meeting",
+      "label": "Minutes of Meeting & Action Log",
+      "description": "Project kickoffs, TWG meetings, inter-office & vendor reviews",
+      "codePrefix": "MOM",
+      "mode": "report",
+      "category": "Executive & Governance"
+    },
+    {
+      "id": "tor",
+      "number": "10",
+      "file": "10-technical-specs-tor.tex",
+      "defaultSlug": "technical-specs-tor",
+      "label": "Technical Specifications / Terms of Reference (TOR)",
+      "description": "ICT procurement specs, ISP subscriptions, RA 12009 / RA 9184 bids",
+      "codePrefix": "TOR",
+      "mode": "report",
+      "category": "Procurement & Projects"
+    }
+  ]
+}

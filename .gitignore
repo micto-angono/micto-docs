@@ -1,0 +1,23 @@
+# Node / CLI build artifacts
+node_modules/
+dist/
+*.tgz
+
+# LaTeX build artifacts
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.bbl
+*.blg
+*.lof
+*.lot
+*.nav
+*.snm
+*.vrb
+
+# Rendered verification images
+*_preview*.png

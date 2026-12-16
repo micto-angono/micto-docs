@@ -1,0 +1,94 @@
+% =====================================================================
+% MICTO Angono LGU Template 01: Official Letter
+% Use for: External correspondence, inter-office letters, endorsements,
+%          transmittals, vendor communications, and formal requests.
+% Compile twice with pdfLaTeX (via scripts/build.ps1 or TEXINPUTS).
+% =====================================================================
+
+\documentclass[11pt,a4paper]{article}
+\usepackage[letter]{micto-doc}
+
+\mictodoccode{MICTO-LTR-2026-001}
+\hypersetup{
+  pdftitle={Official Letter --- MICTO Angono},
+  pdfauthor={Municipal Information and Communication Technology Office}
+}
+
+\begin{document}
+% Use mictocover on single-page letters to hide "Page 1 of 1".
+% Remove the next line if the letter spans two or more pages.
+\thispagestyle{mictocover}
+
+\noindent\textbf{Control No.:} MICTO-LTR-2026-001 \hfill \textbf{Date:} [DD Month YYYY]
+
+\vspace{10pt}
+
+% ---------------------------------------------------------------- inside address
+\noindent
+\textbf{[HON. / MR. / MS. FULL NAME]}\\
+{[Position / Designation]}\\
+{[Office / Agency / Organization Name]}\\
+{[Street Address, Barangay, Municipality/City, Province]}
+
+\vspace{6pt}
+
+% Optional THRU or ATTENTION line (delete if not applicable)
+\noindent\textbf{THRU:} \hspace{0.5em} [Name and Designation of Endorsing / Routing Officer]\\
+\noindent\textbf{ATTN:} \hspace{0.5em} [Name and Designation of Action Officer, if applicable]
+
+\vspace{6pt}
+
+% ---------------------------------------------------------------- subject line
+\noindent\textbf{SUBJECT:} \hspace{0.5em} \textbf{[CONCISE, ACTION-ORIENTED SUBJECT IN UPPERCASE OR TITLE CASE]}
+
+\vspace{8pt}
+
+% ---------------------------------------------------------------- salutation & body
+\noindent Dear [Sir / Madam / Mayor / Director Surname]:
+
+\note{Delete this note before finalizing. Keep official letters concise, factual, and organized in three parts: (1) Purpose/request in the opening paragraph, (2) Supporting details, schedule, or legal/operational basis in the middle paragraph(s), and (3) Concrete next step, point of contact, and courteous closing.}
+
+[Opening paragraph: State the purpose of the letter directly in the first two sentences. Reference any prior memorandum, ordinance, contract, or communication by control number and date.]
+
+[Middle paragraph(s): Provide exact operational facts, technical requirements, dates, locations, or attachments. Use a compact bulleted list or table below only if listing multiple items, deliverables, or schedules.]
+
+\begin{itemize}
+  \item \textbf{[Item / Requirement 1]:} [Exact specification, quantity, or date.]
+  \item \textbf{[Item / Requirement 2]:} [Exact specification, quantity, or date.]
+\end{itemize}
+
+[Closing paragraph: State the requested action, deadline if applicable, and the MICTO contact person (name, local extension, and official e-mail) for coordination.]
+
+Thank you for your continued support and cooperation.
+
+\vspace{8pt}
+
+\noindent Very truly yours,
+
+\vspace{2.2em}
+
+% ---------------------------------------------------------------- signatory
+\mictosignatory{}
+  {[FULL NAME OF SIGNATORY]}
+  {[Position Title, e.g., Information Technology Officer / MICTO Head]}
+  {Municipal Information and Communication Technology Office, Angono, Rizal}
+
+% Optional Conforme / Noted by / Approved by (delete if not required)
+\mictosignatorypair
+  {Noted by:}
+  {[NAME OF MUNICIPAL ADMINISTRATOR / OFFICER]}
+  {[Designation]}
+  {Municipality of Angono, Rizal}
+  {Approved by:}
+  {[HON. MUNICIPAL MAYOR]}
+  {Municipal Mayor}
+  {Municipality of Angono, Rizal}
+
+% ---------------------------------------------------------------- footer notes
+\vspace{4pt}
+{\footnotesize\color{TextMuted}
+\noindent\textbf{Enclosures:} [List attached documents, e.g., Annex A -- Technical Specifications; or delete line]\\
+\noindent\textbf{CC:} [Office of the Municipal Mayor; Municipal Budget Office; File]
+}
+
+\end{document}

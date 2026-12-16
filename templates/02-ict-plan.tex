@@ -1,0 +1,145 @@
+% =====================================================================
+% MICTO Angono LGU Template 02: ICT Strategic / Operational Plan
+% Use for: Annual ICT Work Plan, ISSP chapters, Infrastructure Roadmap,
+%          System Migration Plan, Business Continuity / DR Plan.
+% =====================================================================
+
+\documentclass[11pt,a4paper]{article}
+\usepackage[report]{micto-doc}
+
+\mictodoccode{MICTO-PLN-2026-001}
+\hypersetup{
+  pdftitle={MICTO ICT Operational Plan},
+  pdfauthor={Municipal Information and Communication Technology Office}
+}
+
+\begin{document}
+
+% ---------------------------------------------------------------- cover page
+\mictocover
+  {ICT Strategic and Operational Plan}
+  {[PLAN TITLE, E.G., FY 2026--2028 MUNICIPAL ICT INFRASTRUCTURE AND DIGITAL SERVICES PLAN]}
+  {[Subtitle: Alignment with LGU Citizen Services, Network Modernization, and Data Governance]}
+  {Municipal Information and Communication Technology Office (MICTO)\\Municipality of Angono, Rizal}
+  {Office of the Municipal Mayor\\Municipal Development Council / Sangguniang Bayan}
+  {[Month YYYY]}
+  {MICTO-PLN-2026-001}
+
+% ---------------------------------------------------------------- toc
+\printmictocontents
+\clearpage
+
+% =====================================================================
+\section{Executive Summary}
+
+\note{Delete all italic guide notes before finalizing. Summarize the planning horizon, core strategic objectives, priority initiatives, total resource requirement, and expected service impact on Angono citizens and municipal offices.}
+
+[Write a concise 2--3 paragraph overview of the plan's scope, strategic alignment with Angono LGU priorities, and measurable outcomes for the planning period.]
+
+\begin{mictoinfo}{Planning Snapshot}
+\textbf{Planning Horizon:} [FY 2026--2028] \quad | \quad
+\textbf{Lead Office:} MICTO, Angono, Rizal \quad | \quad
+\textbf{Estimated Total Allocation:} PHP [0,000,000.00]
+\end{mictoinfo}
+
+% =====================================================================
+\section{Situational Analysis and Strategic Context}
+
+\subsection{Current ICT Baseline}
+
+[Describe existing systems, network infrastructure, staffing capacity, connectivity, and digital service coverage across municipal departments (e.g., BPLO, MTO, Assessor, LCR, Engineering, RHU).]
+
+\subsection{Operational Gaps and Priority Challenges}
+
+[Identify verified pain points: single points of failure, manual handoffs, legacy server hardware, cybersecurity exposure, or bandwidth bottlenecks.]
+
+\subsection{Policy and Regulatory Alignment}
+
+[Reference applicable national and local mandates such as Republic Act No.~11032 (Ease of Doing Business Act), Republic Act No.~10173 (Data Privacy Act of 2012), DICT ISSP guidelines, and relevant Angono Municipal Ordinances.]
+
+% =====================================================================
+\section{Strategic Goals and Target Outcomes}
+
+\begin{table}[H]
+\caption{Strategic Objectives, Key Performance Indicators, and Targets}
+\label{tab:plan-kpis}
+\footnotesize\setstretch{1.05}
+\begin{tabularx}{\textwidth}{|P{0.18\textwidth}|L|P{0.24\textwidth}|P{0.16\textwidth}|}
+\hline
+\headrow \textbf{Strategic Pillar} & \textbf{Objective} & \textbf{KPI / Success Metric} & \textbf{Target} \\ \hline
+Digital Citizen Services & [e.g., Modernize BPLS and online payment integration] & [End-to-end processing time; uptime] & [$\ge$ 99.5\% uptime] \\ \hline
+Network \& Infrastructure & [e.g., Dual-ISP failover and VLAN segmentation] & [Failover time; isolated app VLANs] & [$<$ 60 sec failover] \\ \hline
+Security \& Privacy & [e.g., Compliance with NPC and RA 10173 controls] & [Completed PIA; backup RPO/RTO] & [100\% core systems] \\ \hline
+Capability Building & [e.g., Staff training on Linux/network operations] & [Certified/trained personnel] & [Q3 2026] \\ \hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Implementation Roadmap and Work Breakdown}
+
+\begin{table}[H]
+\caption{Phased Implementation Schedule}
+\label{tab:plan-roadmap}
+\footnotesize\setstretch{1.05}
+\begin{tabularx}{\textwidth}{|P{0.12\textwidth}|L|P{0.20\textwidth}|P{0.16\textwidth}|P{0.14\textwidth}|}
+\hline
+\headrow \textbf{Phase} & \textbf{Key Deliverables and Activities} & \textbf{Responsible Unit} & \textbf{Timeline} & \textbf{Status} \\ \hline
+Phase 1 & [Assessment, network design, procurement specs] & MICTO Infrastructure & Q1 2026 & Planned \\ \hline
+Phase 2 & [Hardware installation, VLAN rollout, staging] & MICTO Systems & Q2 2026 & Planned \\ \hline
+Phase 3 & [Application cutover, UAT, staff onboarding] & MICTO \& End-User Offices & Q3 2026 & Planned \\ \hline
+Phase 4 & [Soak testing, audit, full operations handover] & MICTO Operations & Q4 2026 & Planned \\ \hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Resource, Budget, and Governance Plan}
+
+\subsection{Budgetary Requirements}
+
+\begin{table}[H]
+\caption{Indicative Multi-Year Resource Allocation (PHP)}
+\label{tab:plan-budget}
+\footnotesize\setstretch{1.05}
+\begin{tabularx}{\textwidth}{|L|P{0.16\textwidth}|R{0.15\textwidth}|R{0.15\textwidth}|R{0.16\textwidth}|}
+\hline
+\headrow \textbf{Program / Cost Component} & \textbf{Funding Source} & \textbf{Year 1} & \textbf{Year 2} & \textbf{Total (PHP)} \\ \hline
+[Network \& Firewall Infrastructure] & [General Fund / AIP] & [0.00] & [0.00] & [0.00] \\ \hline
+[Server, Storage \& Backup Systems] & [General Fund / AIP] & [0.00] & [0.00] & [0.00] \\ \hline
+[Software Licensing \& Security Subscriptions] & [MOOE] & [0.00] & [0.00] & [0.00] \\ \hline
+\textbf{Total} & & \textbf{[0.00]} & \textbf{[0.00]} & \textbf{[0.00]} \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Risk Register and Mitigation}
+
+\begin{table}[H]
+\caption{Key Implementation Risks and Mitigation Measures}
+\label{tab:plan-risks}
+\footnotesize\setstretch{1.05}
+\begin{tabularx}{\textwidth}{|P{0.24\textwidth}|P{0.12\textwidth}|L|P{0.18\textwidth}|}
+\hline
+\headrow \textbf{Risk} & \textbf{Impact} & \textbf{Mitigation Strategy} & \textbf{Owner} \\ \hline
+[Procurement delays] & High & [Submit TOR and market study in Q1; align with APP] & MICTO / BAC \\ \hline
+[Cutover downtime] & High & [Schedule weekend migration with verified rollback plan] & MICTO Infra \\ \hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Approval and Endorsement}
+
+\mictosignatorypair
+  {Prepared by:}
+  {[FULL NAME]}
+  {[Position Title]}
+  {MICTO, Municipality of Angono}
+  {Reviewed and Endorsed by:}
+  {[FULL NAME]}
+  {Department Head, MICTO}
+  {Municipality of Angono, Rizal}
+
+\mictosignatory{Approved by:}
+  {[HON. MUNICIPAL MAYOR]}
+  {Municipal Mayor}
+  {Municipality of Angono, Rizal}
+
+\end{document}

@@ -1,0 +1,93 @@
+% =====================================================================
+% MICTO Angono LGU Template 08: IT / Security Incident & Post-Mortem Report
+% Use for: Service outages, network disruptions, hardware failures,
+%          cybersecurity incidents, and data privacy breach reviews.
+% =====================================================================
+
+\documentclass[11pt,a4paper]{article}
+\usepackage[report]{micto-doc}
+
+\mictodoccode{MICTO-INC-2026-001}
+\hypersetup{
+  pdftitle={MICTO Incident and Post-Mortem Report},
+  pdfauthor={Municipal Information and Communication Technology Office}
+}
+
+\begin{document}
+
+\mictotitleblock
+  {Incident and Post-Mortem Report}
+  {[INCIDENT TITLE, E.G., BPLS API INTERMITTENT OUTAGE]}
+  {Factual Timeline, Root Cause Analysis, Recovery Actions, and Preventive Controls}
+
+\begin{mictometa}
+\textbf{Incident ID:} & INC-2026-001 & \textbf{Severity:} & [SEV-1 / SEV-2 / SEV-3] \\ \hline
+\textbf{Detected:} & [YYYY-MM-DD HH:MM] & \textbf{Resolved:} & [YYYY-MM-DD HH:MM] \\ \hline
+\textbf{Total Downtime:} & [X hrs Y mins] & \textbf{Incident Lead:} & [Engineer Name, MICTO] \\ \hline
+\textbf{Affected System:} & [System / VLAN / Office] & \textbf{Personal Data Impact:} & [None / Under NPC Review] \\ \hline
+\end{mictometa}
+
+\begin{mictoalert}{Data Privacy Notification Check (RA 10173 / NPC Circular 16-03)}
+If unauthorized access or exposure of personal data occurred, escalate immediately to the Municipal Data Protection Officer (DPO) within 24 hours to evaluate mandatory 72-hour National Privacy Commission (NPC) notification.
+\end{mictoalert}
+
+% =====================================================================
+\section{Incident Summary and Operational Impact}
+
+[Provide a factual, blame-free summary of what failed, which municipal offices or public services were affected, how many transactions/users were impacted, and when full normal operations resumed.]
+
+% =====================================================================
+\section{Chronological Timeline}
+
+\begin{table}[H]
+\caption{Incident Detection, Response, and Recovery Timeline}
+\label{tab:inc-timeline}
+\footnotesize\setstretch{1.05}
+\begin{tabularx}{\textwidth}{|P{0.18\textwidth}|P{0.18\textwidth}|L|}
+\hline
+\headrow \textbf{Timestamp (PHT)} & \textbf{Actor / System} & \textbf{Observed Event or Action Taken} \\ \hline
+[YYYY-MM-DD 08:15] & [Monitoring / User] & [Initial alert or user report received] \\ \hline
+[YYYY-MM-DD 08:25] & [MICTO On-Call] & [Triage initiated; scope confirmed] \\ \hline
+[YYYY-MM-DD 09:00] & [MICTO Infra] & [Containment / failover / workaround applied] \\ \hline
+[YYYY-MM-DD 09:30] & [MICTO Infra] & [Service verified healthy; incident closed] \\ \hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Root Cause Analysis}
+
+\subsection{Direct Technical Cause}
+[State the exact verified technical trigger backed by log evidence, metrics, or configuration diffs.]
+
+\subsection{Contributing Factors}
+[Identify systemic gaps (e.g., lack of monitoring alert, single ISP, missing automated backup test) without assigning personal blame.]
+
+% =====================================================================
+\section{Corrective and Preventive Action Plan (CAPA)}
+
+\begin{table}[H]
+\caption{Corrective and Preventive Action Items}
+\label{tab:inc-capa}
+\footnotesize\setstretch{1.05}
+\begin{tabularx}{\textwidth}{|P{0.10\textwidth}|L|P{0.18\textwidth}|P{0.15\textwidth}|P{0.12\textwidth}|}
+\hline
+\headrow \textbf{ID} & \textbf{Action Item} & \textbf{Owner} & \textbf{Target Date} & \textbf{Status} \\ \hline
+CAPA-1 & [Immediate fix / hardening control] & [Name / Unit] & [YYYY-MM-DD] & Open \\ \hline
+CAPA-2 & [Monitoring / alerting improvement] & [Name / Unit] & [YYYY-MM-DD] & Open \\ \hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Sign-Off}
+
+\mictosignatorypair
+  {Prepared by:}
+  {[INCIDENT LEAD NAME]}
+  {[Position Title]}
+  {MICTO, Municipality of Angono}
+  {Reviewed and Noted by:}
+  {[NAME OF MICTO HEAD]}
+  {Department Head, MICTO}
+  {Municipality of Angono, Rizal}
+
+\end{document}

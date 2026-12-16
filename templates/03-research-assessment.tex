@@ -1,0 +1,147 @@
+% =====================================================================
+% MICTO Angono LGU Template 03: Research, Feasibility & Assessment Study
+% Derived directly from main.tex (formal mode: double-spaced narrative,
+% 1 cm paragraph indent, centered uppercase Roman sections on new pages,
+% APA 7th tables, figures, and hanging-indent References).
+% Use for: Feasibility studies, technology evaluations, needs assessments,
+%          policy impact studies, and formal ICT research reports.
+% =====================================================================
+
+\documentclass[12pt,a4paper]{article}
+\usepackage[formal]{micto-doc}
+
+\mictodoccode{MICTO-RES-2026-001}
+\hypersetup{
+  pdftitle={MICTO Research and Assessment Report},
+  pdfauthor={Municipal Information and Communication Technology Office}
+}
+
+\begin{document}
+
+% ---------------------------------------------------------------- cover page
+\mictocover
+  {Research and Technical Assessment Report}
+  {[TITLE OF RESEARCH, FEASIBILITY STUDY, OR TECHNOLOGY ASSESSMENT]}
+  {[Subtitle: Evidence-Based Analysis for the Municipality of Angono, Rizal]}
+  {[Author Name(s) / Research Team]\\Municipal Information and Communication Technology Office (MICTO)}
+  {[Recipient Office / Department Head / Municipal Mayor]\\Municipality of Angono, Rizal}
+  {[DD Month YYYY]}
+  {MICTO-RES-2026-001}
+
+% ---------------------------------------------------------------- abstract
+\doublespacing
+\unnumberedsection{Abstract}
+
+\note{Delete all italic notes before submission. Summarize the study in 150--250 words: municipal context, central problem or research question, methodology/evaluation criteria, key findings, recommended course of action, and institutional impact. Write the abstract last.}
+
+[Write the abstract here.]
+
+% ---------------------------------------------------------------- toc
+\printmictocontents
+
+% ---------------------------------------------------------------- main body
+\doublespacing
+
+% =====================================================================
+\section{Background and Institutional Context}
+
+[Establish the factual, operational, technical, and regulatory context within the Municipality of Angono. Explain why this study was commissioned and what public service or internal ICT process it affects.]
+
+% =====================================================================
+\section{Problem Statement and Objectives}
+
+\subsection{Central Problem}
+
+[State the core problem or decision question clearly.]
+
+\subsection{Specific Objectives and Scope}
+
+[Enumerate concrete assessment questions, boundaries, and assumptions. Clearly state what is in scope and out of scope.]
+
+% =====================================================================
+\section{Stakeholder and Requirements Analysis}
+
+[Analyze the municipal offices, citizens, system administrators, and external partners affected by the initiative. Follow Table~\ref{tab:res-stakeholders} with substantive narrative discussion.]
+
+\begin{table}[H]
+\caption{Summary of Stakeholder Analysis}
+\label{tab:res-stakeholders}
+\footnotesize\setstretch{1}
+\begin{tabularx}{\textwidth}{|P{0.18\textwidth}|L|L|L|}
+\hline
+\headrow \textbf{Stakeholder} & \textbf{Operational Needs} & \textbf{Key Constraints} & \textbf{Expected Impact} \\ \hline
+[Citizens / Taxpayers] & & & \\ \hline
+[Frontline LGU Office] & & & \\ \hline
+[MICTO Technical Staff] & & & \\ \hline
+[Executive Leadership] & & & \\ \hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Methodology and Evaluation Framework}
+
+\subsection{Data Collection and Evidence Sources}
+
+[Explain how evidence was gathered: system logs, network benchmarks, office interviews, statutory review, or vendor documentation.]
+
+\subsection{Technical, Legal, and Operational Criteria}
+
+[Define the criteria used to evaluate alternatives---such as reliability, total cost of ownership, interoperability, compliance with Republic Act No.~10173 (Data Privacy Act of 2012) and Republic Act No.~11032 (Ease of Doing Business Act), and maintainability by MICTO staff.]
+
+% =====================================================================
+\section{Comparative Analysis of Alternatives}
+
+\subsection{Option 1: [Short Description]}
+
+[Evaluate feasibility, benefits, risks, cost, and operational trade-offs.]
+
+\subsection{Option 2: [Short Description]}
+
+[Evaluate feasibility, benefits, risks, cost, and operational trade-offs.]
+
+\subsection{Option 3: [Short Description]}
+
+[Evaluate feasibility, benefits, risks, cost, and operational trade-offs.]
+
+\subsection{Comparative Matrix}
+
+\begin{table}[H]
+\caption{Comparative Evaluation of Technical and Operational Options}
+\label{tab:res-options}
+\footnotesize\setstretch{1}
+\begin{tabularx}{\textwidth}{|P{0.22\textwidth}|L|L|L|}
+\hline
+\headrow \textbf{Criterion} & \textbf{Option 1} & \textbf{Option 2} & \textbf{Option 3} \\ \hline
+Technical feasibility & & & \\ \hline
+Estimated cost (TCO) & & & \\ \hline
+Security \& compliance & & & \\ \hline
+Operational maintainability & & & \\ \hline
+Key risks \& trade-offs & & & \\ \hline
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Recommendations and Conclusion}
+
+\subsection{Recommended Option}
+
+[Present a clear, evidence-backed argument for the preferred option, citing findings from Sections~III to~V.]
+
+\subsection{Implementation Prerequisites and Next Steps}
+
+[Detail concrete actions required from MICTO, end-user offices, BAC/Budget, and executive leadership.]
+
+% =====================================================================
+\unnumberedsection{References}
+
+\note{Follow APA Style (7th edition) for all in-text citations and entries below. Verify every source exists and matches an in-text citation.}
+
+\begin{apareferences}
+Data Privacy Act of 2012, Republic Act No. 10173 (2012). \url{https://www.officialgazette.gov.ph/2012/08/15/republic-act-no-10173/}
+
+Ease of Doing Business and Efficient Government Service Delivery Act of 2018, Republic Act No. 11032 (2018). \url{https://www.officialgazette.gov.ph/2018/05/28/republic-act-no-11032/}
+
+% Replace or add verified APA 7th edition entries here.
+\end{apareferences}
+
+\end{document}

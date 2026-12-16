@@ -1,0 +1,151 @@
+# MICTO Angono LGU — LaTeX Document Kit & CLI (`micto-docs`)
+
+Official documentation kit, **Antigravity Agent Skills** bundle, and **Node.js CLI** for the **Municipal Information and Communication Technology Office (MICTO), Municipality of Angono, Province of Rizal**.
+
+Built on A4 formal typography (Helvetica sans-serif, Roman-numeral sections, APA 7th tables and references) and branded with the official MICTO Angono LGU letterhead (`assets/header.png`) and footer (`assets/footer.png`).
+
+---
+
+## Install & Share via GitHub (Colleagues)
+
+Requires **Node.js 20+** and a LaTeX distribution (**MiKTeX** on Windows or **TeX Live** on macOS/Linux) for PDF compilation.
+
+### Option 1: Install Globally (Recommended)
+Replace `<org>/<repo>` with your GitHub organization and repository name:
+
+```powershell
+npm install -g github:<org>/<repo>
+```
+
+Once installed globally, colleagues can run `micto` from any directory:
+
+```powershell
+micto init my-project
+```
+
+> **Private Organization Repo?** Colleagues just need GitHub SSH or Git Credential Manager signed in on their machine, and `npm install -g github:<org>/<repo>` works automatically (or use `git+https://github.com/<org>/<repo>.git`).
+
+### Option 2: Run Without Global Install (`npx`)
+```powershell
+npx github:<org>/<repo> init my-project
+```
+
+### Option 3: Local Development / Testing Before Pushing
+```powershell
+npm install
+npm run build
+npm link
+micto --help
+```
+
+---
+
+## CLI Commands
+
+### 1. `micto init [directory]` — Generate a Self-Contained Document Workspace
+Launches an interactive wizard to choose specific document templates (or a workflow preset) and creates a ready-to-use workspace containing **only your selected templates**, scaffolded starter files in `docs/`, `styles/micto-doc.sty`, `assets/`, `AGENTS.md`, `.agents/skills/`, `.gitignore`, and `micto.config.json`.
+
+```powershell
+# Interactive wizard
+micto init bpls-2026-upgrade
+
+# Non-interactive with specific templates
+micto init bpls-2026-upgrade --docs proposal,tor,letter
+
+# Non-interactive with a workflow preset
+micto init q3-procurement --preset procurement
+
+# Pre-printed physical MICTO letterhead mode (omits digital header/footer images)
+micto init formal-letters --docs letter,memo --no-letterhead
+```
+
+Available presets: `procurement` | `it-ops` | `executive` | `planning` | `full`
+
+### 2. `micto list` — View All Templates & Presets
+```powershell
+micto list
+```
+
+### 3. `micto add [template] [name]` — Add a New Document to a Workspace
+Scaffolds a new document into `docs/<slug>/main.tex` with an auto-incremented control code (e.g., `MICTO-PRP-2026-002`) and today's formatted date:
+
+```powershell
+micto add proposal bpls-gateway-upgrade
+micto add letter isp-failover-request --title "Request for Dual-ISP Failover"
+```
+
+Available template IDs:
+`letter` | `plan` | `research` | `doc` | `proposal` | `memo` | `brief` | `incident` | `minutes` | `tor`
+
+### 4. `micto lint [file | --all]` — Pre-Build Quality Gate
+Scans `.tex` files for leftover `\note{...}` guide notes, `[TBD: ...]` markers, and unfilled `[placeholder]` brackets before generating final PDFs:
+
+```powershell
+micto lint --all
+micto lint docs/bpls-gateway-upgrade/main.tex --strict
+```
+
+### 5. `micto build [file | --all]` — Cross-Platform 2-Pass pdfLaTeX Build
+Automatically sets `TEXINPUTS` for `styles/micto-doc.sty` (Windows, macOS, Linux) and runs `pdflatex` twice so TikZ letterhead overlays, TOC, and `Page X of Y` render cleanly:
+
+```powershell
+micto build docs/bpls-gateway-upgrade/main.tex --clean
+micto build --all --clean
+micto build docs/bpls-gateway-upgrade/main.tex --watch
+```
+
+### 6. `micto doctor` — Check Local LaTeX Environment
+Verifies Node.js, `pdflatex`, and all required TeX packages used by `styles/micto-doc.sty`:
+
+```powershell
+micto doctor
+```
+
+### 7. `micto sync` — Upgrade Styles, Assets & AI Skills Without Touching `docs/`
+When you pull a newer version of `micto-docs` from GitHub (e.g., updated letterhead banners, `micto-doc.sty`, or `.agents/skills/`), run inside any existing workspace:
+
+```powershell
+micto sync --dry-run   # preview updates
+micto sync             # refresh styles/, assets/, AGENTS.md, .agents/skills/
+```
+
+---
+
+## Repository Structure
+
+```text
+micto-docs-template/
+├── package.json                      # CLI package ("bin": micto / micto-docs) + prepare build
+├── tsconfig.json / tsup.config.ts    # TypeScript + bundler config
+├── src/
+│   ├── cli.ts                        # CLI entrypoint
+│   ├── commands/                     # init, add, build, lint, doctor, sync, list
+│   └── core/                         # manifest, config, tex-patcher, linter, latex-runner, scaffold
+├── AGENTS.md                         # Always-on Antigravity workspace rules
+├── .agents/skills/                   # 5 progressive-disclosure MICTO Agent Skills
+├── assets/                           # Official header.png & footer.png
+├── styles/micto-doc.sty              # Unified LaTeX style package
+├── templates/
+│   ├── manifest.json                 # Single source of truth for templates & presets
+│   └── 01..10-*.tex                  # 10 ready-to-compile master templates
+└── scripts/                          # Legacy PowerShell helpers (new-doc.ps1, build.ps1)
+```
+
+---
+
+## Pushing to Your Organization's GitHub
+
+```powershell
+git init
+git add .
+git commit -m "feat: add MICTO Angono LGU document CLI and template kit"
+git branch -M main
+git remote add origin https://github.com/<org>/<repo>.git
+git push -u origin main
+```
+
+Once pushed, colleagues install with:
+
+```powershell
+npm install -g github:<org>/<repo>
+```
