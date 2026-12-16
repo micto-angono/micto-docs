@@ -185,3 +185,10 @@ Once pushed, colleagues install with:
 ```powershell
 npm install -g github:micto-angono/micto-docs
 ```
+
+---
+
+## License
+
+- **Code, LaTeX Style, Templates & Agent Skills:** Licensed under the [MIT License](LICENSE).
+- **Official LGU Letterhead & Seals (`assets/header.png`, `assets/footer.png`):** Excluded from the MIT grant; see [NOTICE](NOTICE). Replace these graphics with your own agency branding if adapting this kit outside MICTO Angono, Rizal.

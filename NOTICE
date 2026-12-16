@@ -1,0 +1,25 @@
+Official Branding & Government Assets Notice
+============================================
+
+The source code, CLI tooling, LaTeX style package (`styles/micto-doc.sty`),
+document templates (`templates/*.tex`), and AI agent skills (`kit/agents/`)
+in this repository are licensed under the MIT License (see `LICENSE`).
+
+Excluded Official Government Branding Assets
+--------------------------------------------
+The official letterhead, footer, seal, and insignia graphics located in:
+  - assets/header.png
+  - assets/footer.png
+
+as well as the official name, seal, and identity of the **Municipal Information
+and Communication Technology Office (MICTO)** and the **Municipality of Angono,
+Province of Rizal**, remain the exclusive official property of the Municipality
+of Angono.
+
+The MIT License does NOT grant permission to use these official seals, logos,
+letterhead banners, or names to imply official endorsement, affiliation, or to
+issue unauthorized government correspondence.
+
+If you adapt this kit for another LGU, agency, or organization, replace
+`assets/header.png` and `assets/footer.png` with your own letterhead assets
+and update institutional metadata in `templates/manifest.json`.

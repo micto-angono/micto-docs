@@ -1,6 +1,6 @@
 {
   "name": "micto-docs",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "CLI tool to scaffold, lint, build, and maintain official MICTO Angono LGU LaTeX documents and Antigravity AI agent skills.",
   "type": "module",
   "engines": {
@@ -16,6 +16,8 @@
     "styles",
     "assets",
     "kit",
+    "LICENSE",
+    "NOTICE",
     "README.md"
   ],
   "scripts": {
@@ -32,7 +34,7 @@
     "templates",
     "antigravity"
   ],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": false,
   "dependencies": {
     "@clack/prompts": "^0.10.1",
