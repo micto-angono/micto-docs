@@ -67,13 +67,13 @@ program
 
 program
   .command('export [file]')
-  .description('Export a MICTO document (.tex or .pdf) to Word (.docx): editable via MS Word/pdf2docx/LibreOffice or exact 1:1 visual pages')
+  .description('Export a MICTO document (.tex or .pdf) to Word (.docx): native editable Word by default, or --exact 1:1 visual pages')
   .option('-a, --all', 'Export all .tex files under docs/')
   .option('-o, --output <path>', 'Custom output .docx path (single-file mode)')
   .option('--exact', 'Produce exact 1:1 pixel-identical A4 .docx pages (non-editable 300 DPI images)')
   .option('--dpi <number>', 'Raster DPI for --exact mode (default: 300)', '300')
-  .option('--engine <engine>', 'Editable converter engine: auto, word, pdf2docx, libreoffice', 'auto')
-  .option('--no-build', 'Skip pdfLaTeX build and reuse existing .pdf')
+  .option('--engine <engine>', 'Editable converter engine: native (default), word, pdf2docx, libreoffice', 'native')
+  .option('--no-build', 'Skip pdfLaTeX build and reuse existing .pdf (PDF-backed modes only)')
   .option('-c, --clean', 'Remove auxiliary LaTeX files after compiling')
   .action(async (file, opts) => {
     await runExportCommand(file, opts);

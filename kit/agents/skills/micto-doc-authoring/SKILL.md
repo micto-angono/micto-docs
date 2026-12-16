@@ -65,7 +65,7 @@ micto lint docs/<slug>/main.tex
 micto build docs/<slug>/main.tex --clean
 
 # Optional: export to Word (.docx)
-micto export docs/<slug>/main.tex          # editable Word (MS Word / pdf2docx / LibreOffice)
+micto export docs/<slug>/main.tex          # native editable Word (.docx — real text, tables & MICTO header/footer)
 micto export docs/<slug>/main.tex --exact  # exact 1:1 visual pages (300 DPI, non-editable)
 ```
 

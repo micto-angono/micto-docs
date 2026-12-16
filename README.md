@@ -107,23 +107,23 @@ micto build --all --clean
 micto build docs/ict-training-proposal/main.tex --watch
 ```
 
-### 6. `micto export [file | --all]` — Export to Word (`.docx`)
+### 6. `micto export [file | --all]` — Export to Editable Word (`.docx`)
 
-Compiles the 2-pass PDF (unless `--no-build` or a `.pdf` path is passed) and exports to Microsoft Word `.docx` in either of two modes:
+Exports MICTO `.tex` documents to Microsoft Word `.docx` in either of two modes:
 
-- **Editable Word (default):** Uses installed Microsoft Word's PDF Reflow on Windows (with `pdf2docx` / LibreOffice fallback) for high-fidelity editable tables, paragraphs, and letterhead (~90–98% match).
-- **Exact 1:1 Visual (`--exact`):** Renders every A4 page at 300 DPI (`pdftoppm` / Ghostscript) and embeds full-bleed A4 pages into a standards-compliant `.docx` for 100% pixel-identical submission/printing (non-editable).
+- **Native Editable Word (default):** Directly converts `.tex` into a real, fully editable Microsoft Word `.docx` — official MICTO `header.png` / `footer.png` in Word Headers & Footers, dynamic `Page X of Y` & document control code fields, editable headings (`I.`, `A.`), shaded tables, callout boxes, lists, cover pages, memo blocks, signatories, code listings, and inline figures/TikZ diagrams. Works offline and cross-platform with zero popup dialogs.
+- **Exact 1:1 Visual (`--exact`, optional):** Renders every compiled PDF page at 300 DPI (`pdftoppm` / Ghostscript) as locked full-bleed A4 pages inside `.docx` when pixel-identical non-editable submission is needed.
 
 ```powershell
-# Editable Word (.docx)
+# Native editable Word (.docx — recommended)
 micto export docs/ict-training-proposal/main.tex
 micto export docs/endorsement-letter/main.tex
 
-# Exact 1:1 pixel-identical Word (.docx, 300 DPI)
+# Exact 1:1 pixel-identical Word (.docx, 300 DPI non-editable)
 micto export docs/ict-training-proposal/main.tex --exact
 
 # Export all documents in docs/
-micto export --all --clean
+micto export --all
 ```
 
 ### 7. `micto doctor` — Check Local LaTeX & Word Export Environment
@@ -155,7 +155,7 @@ micto-docs-template/
 ├── src/
 │   ├── cli.ts                        # CLI entrypoint
 │   ├── commands/                     # init, add, build, export, lint, doctor, sync, list
-│   └── core/                         # manifest, config, tex-patcher, linter, latex-runner, docx-exporter, scaffold
+│   └── core/                         # manifest, config, tex-patcher, linter, latex-runner, native-docx, docx-exporter, scaffold
 ├── AGENTS.md                         # Maintainer rules for developing this CLI & kit repo
 ├── .agents/skills/                   # Maintainer skills (template maintenance & CLI release)
 ├── kit/agents/                       # End-user AGENTS.md + 5 MICTO skills copied by micto init/sync

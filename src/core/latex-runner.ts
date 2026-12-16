@@ -225,21 +225,18 @@ export async function runDoctorChecks(): Promise<DoctorCheckResult[]> {
     });
   }
 
-  // 4. Optional Word (.docx) export tools
+  // 4. Word (.docx) export readiness
   const docxTools = await detectDocxTools();
-  const editableEngines: string[] = [];
+  const editableEngines: string[] = ['native (built-in)'];
   if (docxTools.wordAvailable) editableEngines.push('Microsoft Word');
   if (docxTools.pdf2docxAvailable) editableEngines.push('pdf2docx');
   if (docxTools.libreOfficeCommand) editableEngines.push(docxTools.libreOfficeCommand);
 
   results.push({
     name: 'Word export (editable .docx)',
-    ok: editableEngines.length > 0,
+    ok: true,
     optional: true,
-    detail:
-      editableEngines.length > 0
-        ? `Available: ${editableEngines.join(', ')}`
-        : 'None found (optional — install Microsoft Word, pdf2docx, or LibreOffice)'
+    detail: `Available: ${editableEngines.join(', ')}`
   });
 
   const exactEngines: string[] = [];

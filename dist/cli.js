@@ -339,7 +339,7 @@ micto build docs/<slug>/main.tex --clean
 # Compile all documents in docs/
 micto build --all --clean
 
-# Export to editable Word (.docx via Microsoft Word PDF reflow)
+# Export to native editable Word (.docx with MICTO letterhead/footer, editable tables & text)
 micto export docs/<slug>/main.tex
 
 # Export to exact 1:1 pixel-identical Word (.docx, 300 DPI non-editable pages)
@@ -629,6 +629,8 @@ import fs5 from "fs";
 import fsp2 from "fs/promises";
 import os from "os";
 import path6 from "path";
+
+// src/core/zip.ts
 import zlib from "zlib";
 var CRC32_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -704,6 +706,8 @@ function createZipBuffer(entries) {
   eocd.writeUInt16LE(0, 20);
   return Buffer.concat([...localParts, ...centralParts, eocd]);
 }
+
+// src/core/docx-exporter.ts
 function runCommand(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -1235,15 +1239,15 @@ async function runDoctorChecks() {
     });
   }
   const docxTools = await detectDocxTools();
-  const editableEngines = [];
+  const editableEngines = ["native (built-in)"];
   if (docxTools.wordAvailable) editableEngines.push("Microsoft Word");
   if (docxTools.pdf2docxAvailable) editableEngines.push("pdf2docx");
   if (docxTools.libreOfficeCommand) editableEngines.push(docxTools.libreOfficeCommand);
   results.push({
     name: "Word export (editable .docx)",
-    ok: editableEngines.length > 0,
+    ok: true,
     optional: true,
-    detail: editableEngines.length > 0 ? `Available: ${editableEngines.join(", ")}` : "None found (optional \u2014 install Microsoft Word, pdf2docx, or LibreOffice)"
+    detail: `Available: ${editableEngines.join(", ")}`
   });
   const exactEngines = [];
   if (docxTools.pdftoppmAvailable) exactEngines.push("pdftoppm");
@@ -1489,24 +1493,2277 @@ async function runDoctorCommand() {
 }
 
 // src/commands/export.ts
-import fs8 from "fs";
-import path10 from "path";
+import fs9 from "fs";
+import path11 from "path";
 import pc4 from "picocolors";
-var VALID_ENGINES = ["auto", "word", "pdf2docx", "libreoffice"];
-function resolveStylesDir(targetFile) {
-  const workspaceRoot = findWorkspaceRoot(path10.dirname(targetFile));
-  if (workspaceRoot) {
-    const localStyles = path10.join(workspaceRoot, "styles");
-    if (fs8.existsSync(localStyles)) {
-      return localStyles;
+
+// src/core/native-docx.ts
+import { spawn as spawn3 } from "child_process";
+import fs8 from "fs";
+import fsp5 from "fs/promises";
+import os2 from "os";
+import path10 from "path";
+var COLORS = {
+  MictoBlue: "3C54A5",
+  MictoBlueDark: "273975",
+  MictoTint: "EEF2FA",
+  RuleGray: "94A3B8",
+  TextMuted: "475569",
+  CodeBg: "F5F6F8",
+  AlertRed: "991B1B",
+  AlertRedBg: "FEF2F2",
+  WarnAmber: "92400E",
+  WarnAmberBg: "FFFBEB",
+  ZoneGray: "F8FAFC",
+  OkGreen: "166534",
+  OkGreenBg: "F0FDF4",
+  black: "000000",
+  white: "FFFFFF",
+  gray: "64748B"
+};
+var FONT_SANS = "Arial";
+var FONT_MONO = "Consolas";
+var A4_WIDTH_TWIPS = 11906;
+var A4_HEIGHT_TWIPS = 16838;
+var A4_WIDTH_EMU = 756e4;
+var A4_HEIGHT_EMU = 10692e3;
+var BANNER_WIDTH_EMU = 7056e3;
+var BANNER_MARGIN_EMU = 18e4;
+var BANNER_X_EMU = Math.round((A4_WIDTH_EMU - BANNER_WIDTH_EMU) / 2);
+function escapeXml(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+function toRoman(num) {
+  const pairs = [
+    [1e3, "M"],
+    [900, "CM"],
+    [500, "D"],
+    [400, "CD"],
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"]
+  ];
+  let n = Math.max(1, num);
+  let out = "";
+  for (const [val, sym] of pairs) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
     }
   }
-  return path10.join(getKitRoot(), "styles");
+  return out;
 }
-function defaultDocxPath(pdfPath, exact) {
-  const dir = path10.dirname(pdfPath);
-  const base = path10.basename(pdfPath, path10.extname(pdfPath));
-  return path10.join(dir, exact ? `${base}-exact.docx` : `${base}.docx`);
+function toAlpha(num) {
+  let n = Math.max(1, num);
+  let out = "";
+  while (n > 0) {
+    n--;
+    out = String.fromCharCode(65 + n % 26) + out;
+    n = Math.floor(n / 26);
+  }
+  return out;
+}
+function readImageDimensions(buf, ext) {
+  if (ext === "png" && buf.length >= 24 && buf.readUInt32BE(0) === 2303741511) {
+    return {
+      width: buf.readUInt32BE(16),
+      height: buf.readUInt32BE(20)
+    };
+  }
+  if ((ext === "jpg" || ext === "jpeg") && buf.length > 4 && buf[0] === 255 && buf[1] === 216) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 255) break;
+      const marker = buf[i + 1];
+      const len = buf.readUInt16BE(i + 2);
+      if (marker === 192 || marker === 194) {
+        return {
+          height: buf.readUInt16BE(i + 5),
+          width: buf.readUInt16BE(i + 7)
+        };
+      }
+      if (len < 2) break;
+      i += 2 + len;
+    }
+  }
+  return { width: 1200, height: 600 };
+}
+function resolveColor(name) {
+  if (!name) return void 0;
+  const trimmed = name.trim();
+  if (COLORS[trimmed]) return COLORS[trimmed];
+  if (/^[0-9A-Fa-f]{6}$/.test(trimmed)) return trimmed.toUpperCase();
+  if (trimmed.startsWith("gray!")) return "E5E7EB";
+  return void 0;
+}
+function stripCommentsPreservingListings(source) {
+  const lines = source.split(/\r?\n/);
+  const out = [];
+  let inListing = false;
+  for (const line of lines) {
+    if (!inListing && /\\begin\{lstlisting\}/.test(line)) {
+      inListing = true;
+      out.push(line);
+      continue;
+    }
+    if (inListing) {
+      out.push(line);
+      if (/\\end\{lstlisting\}/.test(line)) {
+        inListing = false;
+      }
+      continue;
+    }
+    let cut = line.length;
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === "%" && (i === 0 || line[i - 1] !== "\\")) {
+        cut = i;
+        break;
+      }
+    }
+    const stripped = line.slice(0, cut);
+    if (cut === 0) {
+      continue;
+    }
+    out.push(stripped);
+  }
+  return out.join("\n");
+}
+function skipWhitespace(src, pos) {
+  while (pos < src.length && (src[pos] === " " || src[pos] === "	" || src[pos] === "\n" || src[pos] === "\r")) {
+    pos++;
+  }
+  return pos;
+}
+function readBalancedGroup(src, pos, openChar, closeChar) {
+  const start = skipWhitespace(src, pos);
+  if (start >= src.length || src[start] !== openChar) {
+    return null;
+  }
+  let depth = 0;
+  let i = start;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === "\\" && i + 1 < src.length) {
+      i += 2;
+      continue;
+    }
+    if (ch === openChar) {
+      depth++;
+    } else if (ch === closeChar) {
+      depth--;
+      if (depth === 0) {
+        return {
+          value: src.slice(start + 1, i),
+          nextPos: i + 1
+        };
+      }
+    }
+    i++;
+  }
+  return null;
+}
+function readBraceArg(src, pos) {
+  return readBalancedGroup(src, pos, "{", "}");
+}
+function readOptArg(src, pos) {
+  return readBalancedGroup(src, pos, "[", "]");
+}
+function readEnvironmentBody(src, afterBeginPos, envName) {
+  const beginTag = `\\begin{${envName}}`;
+  const endTag = `\\end{${envName}}`;
+  let depth = 1;
+  let i = afterBeginPos;
+  while (i < src.length) {
+    const nextBegin = src.indexOf(beginTag, i);
+    const nextEnd = src.indexOf(endTag, i);
+    if (nextEnd === -1) {
+      return null;
+    }
+    if (nextBegin !== -1 && nextBegin < nextEnd) {
+      depth++;
+      i = nextBegin + beginTag.length;
+    } else {
+      depth--;
+      if (depth === 0) {
+        return {
+          body: src.slice(afterBeginPos, nextEnd),
+          nextPos: nextEnd + endTag.length
+        };
+      }
+      i = nextEnd + endTag.length;
+    }
+  }
+  return null;
+}
+function parsePreamble(rawTex) {
+  const docStart = rawTex.indexOf("\\begin{document}");
+  const preamble = docStart === -1 ? rawTex : rawTex.slice(0, docStart);
+  let fontSizePt = 11;
+  const docClassMatch = preamble.match(/\\documentclass(?:\[([^\]]*)\])?\{/);
+  if (docClassMatch?.[1]) {
+    const ptMatch = docClassMatch[1].match(/\b(10|11|12)pt\b/);
+    if (ptMatch?.[1]) {
+      fontSizePt = Number(ptMatch[1]);
+    }
+  }
+  let mode = "report";
+  let letterhead = true;
+  let sectionBreaks = false;
+  const pkgMatch = preamble.match(/\\usepackage(?:\[([^\]]*)\])?\{micto-doc\}/);
+  if (pkgMatch?.[1]) {
+    const opts = pkgMatch[1].split(",").map((o) => o.trim());
+    if (opts.includes("formal")) {
+      mode = "formal";
+      sectionBreaks = true;
+    } else if (opts.includes("letter")) {
+      mode = "letter";
+      sectionBreaks = false;
+    } else if (opts.includes("compact")) {
+      mode = "compact";
+      sectionBreaks = false;
+    } else if (opts.includes("report")) {
+      mode = "report";
+      sectionBreaks = false;
+    }
+    if (opts.includes("continuous")) sectionBreaks = false;
+    if (opts.includes("sectionbreaks")) sectionBreaks = true;
+    if (opts.includes("noletterhead")) letterhead = false;
+  }
+  const codeMatch = preamble.match(/\\mictodoccode\{([^}]*)\}/);
+  const docCode = codeMatch?.[1]?.trim() ?? "";
+  const titleMatch = preamble.match(/pdftitle=\{([^}]*)\}/);
+  const title = titleMatch?.[1]?.trim() ?? "MICTO Document";
+  return {
+    mode,
+    fontSizePt,
+    letterhead,
+    sectionBreaks,
+    docCode,
+    title,
+    suppressFirstPageNum: false
+  };
+}
+function makeRunProps(style, baseHalfPt) {
+  const font = style.mono ? FONT_MONO : FONT_SANS;
+  const size = style.sizeHalfPt ?? baseHalfPt;
+  const parts = [
+    `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/>`,
+    `<w:sz w:val="${size}"/>`,
+    `<w:szCs w:val="${size}"/>`
+  ];
+  if (style.bold) parts.push("<w:b/>");
+  if (style.italic) parts.push("<w:i/>");
+  if (style.underline) parts.push('<w:u w:val="single"/>');
+  if (style.color) parts.push(`<w:color w:val="${style.color}"/>`);
+  if (style.mono) parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${COLORS.CodeBg}"/>`);
+  return `<w:rPr>${parts.join("")}</w:rPr>`;
+}
+function makeTextRun(text3, style, baseHalfPt) {
+  if (!text3) return "";
+  const finalText = style.uppercase ? text3.toUpperCase() : text3;
+  const preserve = /^\s|\s$|\s{2,}/.test(finalText) ? ' xml:space="preserve"' : "";
+  return `<w:r>${makeRunProps(style, baseHalfPt)}<w:t${preserve}>${escapeXml(finalText)}</w:t></w:r>`;
+}
+function renderInlineRuns(tex, baseStyle, baseHalfPt) {
+  let xml = "";
+  let textBuf = "";
+  let hasRightTab = false;
+  let curStyle = { ...baseStyle };
+  const flushText = () => {
+    if (textBuf.length > 0) {
+      const normalized = textBuf.replace(/[ \t\r\n]+/g, " ");
+      xml += makeTextRun(normalized, curStyle, baseHalfPt);
+      textBuf = "";
+    }
+  };
+  let i = 0;
+  while (i < tex.length) {
+    const ch = tex[i];
+    if (ch === "~") {
+      textBuf += "\xA0";
+      i++;
+      continue;
+    }
+    if (ch === "-" && tex.slice(i, i + 3) === "---") {
+      textBuf += "\u2014";
+      i += 3;
+      continue;
+    }
+    if (ch === "-" && tex.slice(i, i + 2) === "--") {
+      textBuf += "\u2013";
+      i += 2;
+      continue;
+    }
+    if (ch === "`" && tex[i + 1] === "`") {
+      textBuf += "\u201C";
+      i += 2;
+      continue;
+    }
+    if (ch === "'" && tex[i + 1] === "'") {
+      textBuf += "\u201D";
+      i += 2;
+      continue;
+    }
+    if (ch === "{") {
+      const grp = readBraceArg(tex, i);
+      if (grp) {
+        flushText();
+        const inner = renderInlineRuns(grp.value, curStyle, baseHalfPt);
+        xml += inner.xml;
+        if (inner.hasRightTab) hasRightTab = true;
+        i = grp.nextPos;
+        continue;
+      }
+    }
+    if (ch !== "\\") {
+      textBuf += ch;
+      i++;
+      continue;
+    }
+    const next = tex[i + 1];
+    if (!next) {
+      i++;
+      continue;
+    }
+    if (next === "\\") {
+      flushText();
+      xml += "<w:r><w:br/></w:r>";
+      i += 2;
+      const opt = readOptArg(tex, i);
+      if (opt) i = opt.nextPos;
+      continue;
+    }
+    if ("&%_#${} ".includes(next)) {
+      textBuf += next === " " ? " " : next;
+      i += 2;
+      continue;
+    }
+    const cmdMatch = tex.slice(i + 1).match(/^([a-zA-Z@]+)\*?/);
+    if (!cmdMatch) {
+      i += 2;
+      continue;
+    }
+    const cmd = cmdMatch[1];
+    let pos = i + 1 + cmdMatch[0].length;
+    if (cmd === "textbf" || cmd === "bf") {
+      const arg = readBraceArg(tex, pos);
+      if (arg) {
+        flushText();
+        const inner = renderInlineRuns(arg.value, { ...curStyle, bold: true }, baseHalfPt);
+        xml += inner.xml;
+        if (inner.hasRightTab) hasRightTab = true;
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "textit" || cmd === "emph" || cmd === "textsl") {
+      const arg = readBraceArg(tex, pos);
+      if (arg) {
+        flushText();
+        const inner = renderInlineRuns(arg.value, { ...curStyle, italic: true }, baseHalfPt);
+        xml += inner.xml;
+        if (inner.hasRightTab) hasRightTab = true;
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "underline") {
+      const arg = readBraceArg(tex, pos);
+      if (arg) {
+        flushText();
+        const inner = renderInlineRuns(arg.value, { ...curStyle, underline: true }, baseHalfPt);
+        xml += inner.xml;
+        if (inner.hasRightTab) hasRightTab = true;
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "texttt" || cmd === "code" || cmd === "urlcode" || cmd === "url" || cmd === "nolinkurl") {
+      const arg = readBraceArg(tex, pos);
+      if (arg) {
+        flushText();
+        const monoStyle = cmd === "url" ? { ...curStyle, color: COLORS.MictoBlue, underline: true } : { ...curStyle, mono: true, sizeHalfPt: Math.max(16, (curStyle.sizeHalfPt ?? baseHalfPt) - 2) };
+        xml += makeTextRun(arg.value.replace(/\\([&%_#{}])/g, "$1"), monoStyle, baseHalfPt);
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "href") {
+      const urlArg = readBraceArg(tex, pos);
+      const labelArg = urlArg ? readBraceArg(tex, urlArg.nextPos) : null;
+      if (urlArg && labelArg) {
+        flushText();
+        const inner = renderInlineRuns(
+          labelArg.value,
+          { ...curStyle, color: COLORS.MictoBlue, underline: true },
+          baseHalfPt
+        );
+        xml += inner.xml;
+        i = labelArg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "textcolor") {
+      const colArg = readBraceArg(tex, pos);
+      const txtArg = colArg ? readBraceArg(tex, colArg.nextPos) : null;
+      if (colArg && txtArg) {
+        flushText();
+        const inner = renderInlineRuns(
+          txtArg.value,
+          { ...curStyle, color: resolveColor(colArg.value) ?? curStyle.color },
+          baseHalfPt
+        );
+        xml += inner.xml;
+        i = txtArg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "MakeUppercase") {
+      const arg = readBraceArg(tex, pos);
+      if (arg) {
+        flushText();
+        const inner = renderInlineRuns(arg.value, { ...curStyle, uppercase: true }, baseHalfPt);
+        xml += inner.xml;
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "note") {
+      const arg = readBraceArg(tex, pos);
+      if (arg) {
+        flushText();
+        const inner = renderInlineRuns(
+          arg.value,
+          { ...curStyle, italic: true, color: COLORS.TextMuted },
+          baseHalfPt
+        );
+        xml += inner.xml;
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "textbackslash") {
+      textBuf += "\\";
+      const empty = readBraceArg(tex, pos);
+      i = empty ? empty.nextPos : pos;
+      continue;
+    }
+    if (cmd === "textasciitilde") {
+      textBuf += "~";
+      const empty = readBraceArg(tex, pos);
+      i = empty ? empty.nextPos : pos;
+      continue;
+    }
+    if (cmd === "textasciicircum") {
+      textBuf += "^";
+      const empty = readBraceArg(tex, pos);
+      i = empty ? empty.nextPos : pos;
+      continue;
+    }
+    if (cmd === "hfill") {
+      flushText();
+      hasRightTab = true;
+      xml += "<w:r><w:tab/></w:r>";
+      i = pos;
+      continue;
+    }
+    if (cmd === "hspace" || cmd === "quad" || cmd === "qquad") {
+      if (cmd === "hspace") {
+        const arg = readBraceArg(tex, pos);
+        pos = arg ? arg.nextPos : pos;
+      }
+      textBuf += "  ";
+      i = pos;
+      continue;
+    }
+    if (cmd === "parbox") {
+      const opt = readOptArg(tex, pos);
+      if (opt) pos = opt.nextPos;
+      const wArg = readBraceArg(tex, pos);
+      const bodyArg = wArg ? readBraceArg(tex, wArg.nextPos) : null;
+      if (bodyArg) {
+        flushText();
+        const inner = renderInlineRuns(bodyArg.value, curStyle, baseHalfPt);
+        xml += inner.xml;
+        i = bodyArg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "color") {
+      const colArg = readBraceArg(tex, pos);
+      if (colArg) {
+        flushText();
+        curStyle = { ...curStyle, color: resolveColor(colArg.value) ?? curStyle.color };
+        i = colArg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "bfseries") {
+      flushText();
+      curStyle = { ...curStyle, bold: true };
+      i = pos;
+      continue;
+    }
+    if (cmd === "itshape") {
+      flushText();
+      curStyle = { ...curStyle, italic: true };
+      i = pos;
+      continue;
+    }
+    if (cmd === "ttfamily") {
+      flushText();
+      curStyle = { ...curStyle, mono: true };
+      i = pos;
+      continue;
+    }
+    if (cmd === "footnotesize" || cmd === "scriptsize" || cmd === "tiny") {
+      flushText();
+      curStyle = { ...curStyle, sizeHalfPt: Math.max(15, baseHalfPt - 4) };
+      i = pos;
+      continue;
+    }
+    if (cmd === "small") {
+      flushText();
+      curStyle = { ...curStyle, sizeHalfPt: Math.max(16, baseHalfPt - 2) };
+      i = pos;
+      continue;
+    }
+    if (cmd === "normalsize") {
+      flushText();
+      curStyle = { ...curStyle, sizeHalfPt: baseHalfPt };
+      i = pos;
+      continue;
+    }
+    if (cmd === "large") {
+      flushText();
+      curStyle = { ...curStyle, sizeHalfPt: baseHalfPt + 4 };
+      i = pos;
+      continue;
+    }
+    if (cmd === "Large") {
+      flushText();
+      curStyle = { ...curStyle, sizeHalfPt: baseHalfPt + 8 };
+      i = pos;
+      continue;
+    }
+    if (cmd === "LARGE") {
+      flushText();
+      curStyle = { ...curStyle, sizeHalfPt: baseHalfPt + 12 };
+      i = pos;
+      continue;
+    }
+    if (cmd === "noindent" || cmd === "centering" || cmd === "raggedright" || cmd === "raggedleft" || cmd === "singlespacing" || cmd === "doublespacing" || cmd === "normalfont" || cmd === "sffamily" || cmd === "relax" || cmd === "par" || cmd === "newline" || cmd === "phantomsection" || cmd === "vfill" || cmd === "medskip" || cmd === "bigskip" || cmd === "smallskip") {
+      if (cmd === "newline") {
+        flushText();
+        xml += "<w:r><w:br/></w:r>";
+      }
+      i = pos;
+      continue;
+    }
+    if (cmd === "label" || cmd === "setstretch" || cmd === "vspace" || cmd === "setlength" || cmd === "renewcommand" || cmd === "thispagestyle" || cmd === "pagestyle" || cmd === "needspace" || cmd === "rowcolor") {
+      const arg1 = readBraceArg(tex, pos);
+      pos = arg1 ? arg1.nextPos : pos;
+      if (cmd === "setlength" || cmd === "renewcommand") {
+        const arg2 = readBraceArg(tex, pos);
+        pos = arg2 ? arg2.nextPos : pos;
+      }
+      i = pos;
+      continue;
+    }
+    if (cmd === "ref" || cmd === "pageref" || cmd === "cite" || cmd === "parencite" || cmd === "textcite") {
+      const arg = readBraceArg(tex, pos);
+      if (arg) {
+        textBuf += `[${arg.value}]`;
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    i = pos;
+  }
+  flushText();
+  return { xml, hasRightTab };
+}
+function makeParagraph(runsXml, opts = {}) {
+  const pPr = [];
+  if (opts.styleId) pPr.push(`<w:pStyle w:val="${opts.styleId}"/>`);
+  if (opts.keepNext) pPr.push("<w:keepNext/>");
+  if (opts.keepLines) pPr.push("<w:keepLines/>");
+  if (opts.pageBreakBefore) pPr.push("<w:pageBreakBefore/>");
+  if (opts.numId !== void 0) {
+    pPr.push(`<w:numPr><w:ilvl w:val="${opts.ilvl ?? 0}"/><w:numId w:val="${opts.numId}"/></w:numPr>`);
+  }
+  if (opts.topBorder || opts.bottomBorder) {
+    const bParts = [];
+    if (opts.topBorder) {
+      bParts.push(`<w:top w:val="single" w:sz="${opts.topBorder.sz}" w:space="6" w:color="${opts.topBorder.color}"/>`);
+    }
+    if (opts.bottomBorder) {
+      bParts.push(`<w:bottom w:val="single" w:sz="${opts.bottomBorder.sz}" w:space="6" w:color="${opts.bottomBorder.color}"/>`);
+    }
+    pPr.push(`<w:pBdr>${bParts.join("")}</w:pBdr>`);
+  }
+  if (opts.rightTabPos !== void 0) {
+    pPr.push(`<w:tabs><w:tab w:val="right" w:pos="${opts.rightTabPos}"/></w:tabs>`);
+  }
+  const spacingAttrs = [];
+  if (opts.spaceBefore !== void 0) spacingAttrs.push(`w:before="${opts.spaceBefore}"`);
+  if (opts.spaceAfter !== void 0) spacingAttrs.push(`w:after="${opts.spaceAfter}"`);
+  if (opts.lineSpacing !== void 0) {
+    spacingAttrs.push(`w:line="${opts.lineSpacing}" w:lineRule="auto"`);
+  }
+  if (spacingAttrs.length > 0) {
+    pPr.push(`<w:spacing ${spacingAttrs.join(" ")}/>`);
+  }
+  const indAttrs = [];
+  if (opts.leftIndent !== void 0) indAttrs.push(`w:left="${opts.leftIndent}"`);
+  if (opts.firstLineIndent !== void 0 && opts.firstLineIndent > 0) {
+    indAttrs.push(`w:firstLine="${opts.firstLineIndent}"`);
+  }
+  if (opts.hangingIndent !== void 0 && opts.hangingIndent > 0) {
+    indAttrs.push(`w:hanging="${opts.hangingIndent}"`);
+  }
+  if (indAttrs.length > 0) {
+    pPr.push(`<w:ind ${indAttrs.join(" ")}/>`);
+  }
+  if (opts.align) {
+    pPr.push(`<w:jc w:val="${opts.align}"/>`);
+  }
+  const pPrXml = pPr.length > 0 ? `<w:pPr>${pPr.join("")}</w:pPr>` : "";
+  return `<w:p>${pPrXml}${runsXml}</w:p>`;
+}
+function defaultBodyParagraphOpts(meta) {
+  switch (meta.mode) {
+    case "letter":
+      return { spaceBefore: 0, spaceAfter: 160, lineSpacing: 240 };
+    case "compact":
+      return { spaceBefore: 0, spaceAfter: 80, lineSpacing: 268 };
+    case "formal":
+      return { spaceBefore: 0, spaceAfter: 0, lineSpacing: 480, firstLineIndent: 567 };
+    case "report":
+    default:
+      return { spaceBefore: 0, spaceAfter: 120, lineSpacing: 288 };
+  }
+}
+function renderPlainParagraph(tex, ctx, overrideOpts = {}, baseStyle = {}) {
+  const trimmed = tex.trim();
+  if (!trimmed) return "";
+  const hasNoIndent = /^\\noindent\b/.test(trimmed);
+  const baseHalfPt = ctx.meta.fontSizePt * 2;
+  const { xml, hasRightTab } = renderInlineRuns(trimmed, baseStyle, baseHalfPt);
+  if (!xml) return "";
+  const opts = {
+    ...defaultBodyParagraphOpts(ctx.meta),
+    ...overrideOpts
+  };
+  if (hasNoIndent) {
+    opts.firstLineIndent = 0;
+  }
+  if (hasRightTab) {
+    opts.rightTabPos = ctx.contentWidthTwips;
+  }
+  return makeParagraph(xml, opts);
+}
+function parseColumnSpec(spec, contentWidthTwips) {
+  const hasBorders = spec.includes("|");
+  const cols = [];
+  let i = 0;
+  while (i < spec.length) {
+    const ch = spec[i];
+    if (ch === "|" || ch === " " || ch === "	") {
+      i++;
+      continue;
+    }
+    if (ch === "@" || ch === ">" || ch === "<") {
+      const grp = readBraceArg(spec, i + 1);
+      i = grp ? grp.nextPos : i + 1;
+      continue;
+    }
+    if (ch === "L" || ch === "X" || ch === "l") {
+      cols.push({ align: "left", widthRatio: null });
+      i++;
+      continue;
+    }
+    if (ch === "c") {
+      cols.push({ align: "center", widthRatio: null });
+      i++;
+      continue;
+    }
+    if (ch === "r") {
+      cols.push({ align: "right", widthRatio: null });
+      i++;
+      continue;
+    }
+    if (ch === "P" || ch === "R" || ch === "C" || ch === "p" || ch === "m" || ch === "b") {
+      const arg = readBraceArg(spec, i + 1);
+      let ratio = null;
+      if (arg) {
+        const tw = arg.value.match(/([\d.]+)\s*\\(?:textwidth|linewidth)/);
+        const cm = arg.value.match(/([\d.]+)\s*cm/);
+        const mm = arg.value.match(/([\d.]+)\s*mm/);
+        const inch = arg.value.match(/([\d.]+)\s*in/);
+        if (tw?.[1]) {
+          ratio = Number(tw[1]);
+        } else if (cm?.[1]) {
+          ratio = Number(cm[1]) * 566.93 / contentWidthTwips;
+        } else if (mm?.[1]) {
+          ratio = Number(mm[1]) * 56.693 / contentWidthTwips;
+        } else if (inch?.[1]) {
+          ratio = Number(inch[1]) * 1440 / contentWidthTwips;
+        }
+        i = arg.nextPos;
+      } else {
+        i++;
+      }
+      const align = ch === "R" ? "right" : ch === "C" ? "center" : "left";
+      cols.push({ align, widthRatio: ratio });
+      continue;
+    }
+    i++;
+  }
+  if (cols.length === 0) {
+    cols.push({ align: "left", widthRatio: 1 });
+  }
+  const fixedSum = cols.reduce((s, c) => s + (c.widthRatio ?? 0), 0);
+  const flexCount = cols.filter((c) => c.widthRatio === null).length;
+  const remaining = Math.max(0.15, 1 - fixedSum);
+  const flexRatio = flexCount > 0 ? remaining / flexCount : 0;
+  const rawRatios = cols.map((c) => c.widthRatio ?? flexRatio);
+  const totalRatio = rawRatios.reduce((s, r) => s + r, 0) || 1;
+  const widths = rawRatios.map((r) => Math.max(600, Math.round(r / totalRatio * contentWidthTwips)));
+  return { cols, widths, hasBorders };
+}
+function splitLatexRows(body) {
+  const rows = [];
+  let cur = "";
+  let depth = 0;
+  let i = 0;
+  while (i < body.length) {
+    const ch = body[i];
+    if (ch === "\\" && body[i + 1] === "\\" && depth === 0) {
+      rows.push(cur);
+      cur = "";
+      i += 2;
+      const opt = readOptArg(body, i);
+      if (opt) i = opt.nextPos;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < body.length) {
+      cur += body.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (ch === "{") depth++;
+    else if (ch === "}") depth = Math.max(0, depth - 1);
+    cur += ch;
+    i++;
+  }
+  if (cur.trim()) rows.push(cur);
+  return rows;
+}
+function splitLatexCells(row) {
+  const cells = [];
+  let cur = "";
+  let depth = 0;
+  let i = 0;
+  while (i < row.length) {
+    const ch = row[i];
+    if (ch === "\\" && i + 1 < row.length) {
+      cur += row.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (ch === "{") depth++;
+    else if (ch === "}") depth = Math.max(0, depth - 1);
+    if (ch === "&" && depth === 0) {
+      cells.push(cur);
+      cur = "";
+      i++;
+      continue;
+    }
+    cur += ch;
+    i++;
+  }
+  cells.push(cur);
+  return cells;
+}
+function renderLatexTable(colSpec, tableBody, ctx, fontSizeHalfPt, overrideBorders) {
+  const { cols, widths, hasBorders: specBorders } = parseColumnSpec(colSpec, ctx.contentWidthTwips);
+  const hasBorders = overrideBorders ?? specBorders;
+  const rows = splitLatexRows(tableBody);
+  const tblBorders = hasBorders ? `<w:tblBorders>
+        <w:top w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+        <w:left w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+        <w:bottom w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+        <w:right w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+        <w:insideH w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+        <w:insideV w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+      </w:tblBorders>` : `<w:tblBorders>
+        <w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      </w:tblBorders>`;
+  const gridCols = widths.map((w) => `<w:gridCol w:w="${w}"/>`).join("");
+  const xmlRows = [];
+  for (const rawRow of rows) {
+    let cleaned = rawRow.replace(/\\hline\b/g, "").replace(/\\toprule\b/g, "").replace(/\\midrule\b/g, "").replace(/\\bottomrule\b/g, "").replace(/\\cline\{[^}]*\}/g, "").replace(/\\endhead\b/g, "").replace(/\\endfirsthead\b/g, "").trim();
+    if (!cleaned) continue;
+    let rowFill;
+    let isHeaderRow = false;
+    if (/\\headrowgray\b/.test(cleaned)) {
+      rowFill = "E5E7EB";
+      isHeaderRow = true;
+      cleaned = cleaned.replace(/\\headrowgray\b/g, "").trim();
+    } else if (/\\headrow\b/.test(cleaned)) {
+      rowFill = COLORS.MictoTint;
+      isHeaderRow = true;
+      cleaned = cleaned.replace(/\\headrow\b/g, "").trim();
+    } else {
+      const rc = cleaned.match(/\\rowcolor\{([^}]+)\}/);
+      if (rc?.[1]) {
+        rowFill = resolveColor(rc[1]);
+        cleaned = cleaned.replace(/\\rowcolor\{[^}]+\}/g, "").trim();
+      }
+    }
+    const rawCells = splitLatexCells(cleaned);
+    let colIdx = 0;
+    const xmlCells = [];
+    for (const rawCell of rawCells) {
+      let cellText = rawCell.trim();
+      let span = 1;
+      let cellAlign = cols[colIdx]?.align ?? "left";
+      if (cellText.startsWith("\\multicolumn")) {
+        const p1 = readBraceArg(cellText, "\\multicolumn".length);
+        const p22 = p1 ? readBraceArg(cellText, p1.nextPos) : null;
+        const p3 = p22 ? readBraceArg(cellText, p22.nextPos) : null;
+        if (p1 && p22 && p3) {
+          span = Math.max(1, Number(p1.value.trim()) || 1);
+          if (p22.value.includes("c") || p22.value.includes("C")) cellAlign = "center";
+          else if (p22.value.includes("r") || p22.value.includes("R")) cellAlign = "right";
+          else cellAlign = "left";
+          cellText = p3.value.trim();
+        }
+      }
+      let cellFill = rowFill;
+      const cellColorMatch = cellText.match(/\\cellcolor\{([^}]+)\}/);
+      if (cellColorMatch?.[1]) {
+        cellFill = resolveColor(cellColorMatch[1]);
+        cellText = cellText.replace(/\\cellcolor\{[^}]+\}/g, "").trim();
+      }
+      let cellWidth = 0;
+      for (let s = 0; s < span; s++) {
+        cellWidth += widths[Math.min(colIdx + s, widths.length - 1)] ?? 1500;
+      }
+      const tcPr = [`<w:tcW w:w="${cellWidth}" w:type="dxa"/>`];
+      if (span > 1) tcPr.push(`<w:gridSpan w:val="${span}"/>`);
+      if (cellFill) tcPr.push(`<w:shd w:val="clear" w:color="auto" w:fill="${cellFill}"/>`);
+      tcPr.push('<w:vAlign w:val="top"/>');
+      const { xml: runsXml } = renderInlineRuns(cellText, {}, fontSizeHalfPt);
+      const cellPara = makeParagraph(runsXml, {
+        align: cellAlign,
+        spaceBefore: 0,
+        spaceAfter: 0,
+        lineSpacing: 252
+      });
+      xmlCells.push(`<w:tc><w:tcPr>${tcPr.join("")}</w:tcPr>${cellPara}</w:tc>`);
+      colIdx += span;
+    }
+    while (colIdx < cols.length) {
+      const w = widths[colIdx] ?? 1500;
+      const fillXml = rowFill ? `<w:shd w:val="clear" w:color="auto" w:fill="${rowFill}"/>` : "";
+      xmlCells.push(
+        `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${fillXml}</w:tcPr><w:p/></w:tc>`
+      );
+      colIdx++;
+    }
+    const trPr = `<w:trPr><w:cantSplit/>${isHeaderRow ? "<w:tblHeader/>" : ""}</w:trPr>`;
+    xmlRows.push(`<w:tr>${trPr}${xmlCells.join("")}</w:tr>`);
+  }
+  return `<w:tbl>
+    <w:tblPr>
+      <w:tblW w:w="${ctx.contentWidthTwips}" w:type="dxa"/>
+      <w:tblLayout w:type="fixed"/>
+      ${tblBorders}
+      <w:tblCellMar>
+        <w:top w:w="80" w:type="dxa"/>
+        <w:left w:w="110" w:type="dxa"/>
+        <w:bottom w:w="80" w:type="dxa"/>
+        <w:right w:w="110" w:type="dxa"/>
+      </w:tblCellMar>
+    </w:tblPr>
+    <w:tblGrid>${gridCols}</w:tblGrid>
+    ${xmlRows.join("\n")}
+  </w:tbl>`;
+}
+function renderCalloutBox(kind, title, bodyTex, ctx) {
+  const palette = kind === "alert" ? { bg: COLORS.AlertRedBg, border: COLORS.AlertRed, titleBg: COLORS.AlertRedBg, titleColor: COLORS.AlertRed } : kind === "warn" ? { bg: COLORS.WarnAmberBg, border: COLORS.WarnAmber, titleBg: COLORS.WarnAmberBg, titleColor: COLORS.WarnAmber } : { bg: COLORS.MictoTint, border: COLORS.MictoBlue, titleBg: COLORS.MictoBlue, titleColor: "FFFFFF" };
+  const smallHalfPt = Math.max(16, ctx.meta.fontSizePt * 2 - 2);
+  const { xml: titleRuns } = renderInlineRuns(title, { bold: true, color: palette.titleColor }, smallHalfPt);
+  const titlePara = makeParagraph(titleRuns, { spaceBefore: 0, spaceAfter: 0, lineSpacing: 240 });
+  const bodyParas = bodyTex.split(/\n\s*\n/).map((chunk) => chunk.trim()).filter(Boolean).map((chunk) => {
+    const { xml } = renderInlineRuns(chunk, {}, smallHalfPt);
+    return makeParagraph(xml, { spaceBefore: 0, spaceAfter: 60, lineSpacing: 260 });
+  }).join("\n");
+  return `<w:tbl>
+    <w:tblPr>
+      <w:tblW w:w="${ctx.contentWidthTwips}" w:type="dxa"/>
+      <w:tblLayout w:type="fixed"/>
+      <w:tblBorders>
+        <w:top w:val="single" w:sz="6" w:space="0" w:color="${palette.border}"/>
+        <w:left w:val="single" w:sz="18" w:space="0" w:color="${palette.border}"/>
+        <w:bottom w:val="single" w:sz="6" w:space="0" w:color="${palette.border}"/>
+        <w:right w:val="single" w:sz="6" w:space="0" w:color="${palette.border}"/>
+        <w:insideH w:val="single" w:sz="4" w:space="0" w:color="${palette.border}"/>
+        <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      </w:tblBorders>
+      <w:tblCellMar>
+        <w:top w:w="90" w:type="dxa"/>
+        <w:left w:w="140" w:type="dxa"/>
+        <w:bottom w:w="90" w:type="dxa"/>
+        <w:right w:w="140" w:type="dxa"/>
+      </w:tblCellMar>
+    </w:tblPr>
+    <w:tblGrid><w:gridCol w:w="${ctx.contentWidthTwips}"/></w:tblGrid>
+    <w:tr>
+      <w:trPr><w:cantSplit/></w:trPr>
+      <w:tc>
+        <w:tcPr>
+          <w:tcW w:w="${ctx.contentWidthTwips}" w:type="dxa"/>
+          <w:shd w:val="clear" w:color="auto" w:fill="${palette.titleBg}"/>
+        </w:tcPr>
+        ${titlePara}
+      </w:tc>
+    </w:tr>
+    <w:tr>
+      <w:trPr><w:cantSplit/></w:trPr>
+      <w:tc>
+        <w:tcPr>
+          <w:tcW w:w="${ctx.contentWidthTwips}" w:type="dxa"/>
+          <w:shd w:val="clear" w:color="auto" w:fill="${palette.bg}"/>
+        </w:tcPr>
+        ${bodyParas || "<w:p/>"}
+      </w:tc>
+    </w:tr>
+  </w:tbl>
+  ${makeParagraph("", { spaceBefore: 0, spaceAfter: 80 })}`;
+}
+function renderCodeListing(caption, code, ctx) {
+  const blocks = [];
+  const baseHalfPt = ctx.meta.fontSizePt * 2;
+  if (caption) {
+    ctx.listingCount++;
+    const labelRun = makeTextRun(`Listing ${ctx.listingCount}`, { bold: true }, baseHalfPt);
+    const { xml: capRuns } = renderInlineRuns(caption, { italic: true }, baseHalfPt);
+    blocks.push(
+      makeParagraph(labelRun, { spaceBefore: 120, spaceAfter: 20, keepNext: true }),
+      makeParagraph(capRuns, { spaceBefore: 0, spaceAfter: 80, keepNext: true })
+    );
+  }
+  const trimmedCode = code.replace(/^\r?\n/, "").replace(/\r?\n$/, "");
+  const codeLines = trimmedCode.split(/\r?\n/);
+  const codeHalfPt = 17;
+  const codeParas = codeLines.map((line) => {
+    const run = makeTextRun(line.length > 0 ? line : " ", { mono: true }, codeHalfPt);
+    return makeParagraph(run, { spaceBefore: 0, spaceAfter: 0, lineSpacing: 220 });
+  }).join("\n");
+  blocks.push(`<w:tbl>
+    <w:tblPr>
+      <w:tblW w:w="${ctx.contentWidthTwips}" w:type="dxa"/>
+      <w:tblLayout w:type="fixed"/>
+      <w:tblBorders>
+        <w:top w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+        <w:left w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+        <w:bottom w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+        <w:right w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
+      </w:tblBorders>
+      <w:tblCellMar>
+        <w:top w:w="100" w:type="dxa"/>
+        <w:left w:w="140" w:type="dxa"/>
+        <w:bottom w:w="100" w:type="dxa"/>
+        <w:right w:w="140" w:type="dxa"/>
+      </w:tblCellMar>
+    </w:tblPr>
+    <w:tblGrid><w:gridCol w:w="${ctx.contentWidthTwips}"/></w:tblGrid>
+    <w:tr>
+      <w:tc>
+        <w:tcPr>
+          <w:tcW w:w="${ctx.contentWidthTwips}" w:type="dxa"/>
+          <w:shd w:val="clear" w:color="auto" w:fill="${COLORS.CodeBg}"/>
+        </w:tcPr>
+        ${codeParas}
+      </w:tc>
+    </w:tr>
+  </w:tbl>
+  ${makeParagraph("", { spaceBefore: 0, spaceAfter: 80 })}`);
+  return blocks.join("\n");
+}
+function renderSignatoryCell(label, name, title, office, widthTwips, ctx) {
+  const baseHalfPt = ctx.meta.fontSizePt * 2;
+  const smallHalfPt = Math.max(16, baseHalfPt - 2);
+  const paras = [];
+  if (label.trim()) {
+    const { xml } = renderInlineRuns(label, {}, baseHalfPt);
+    paras.push(makeParagraph(xml, { spaceBefore: 0, spaceAfter: 440, lineSpacing: 240, keepNext: true }));
+  } else {
+    paras.push(makeParagraph("", { spaceBefore: 0, spaceAfter: 240, keepNext: true }));
+  }
+  const { xml: nameXml } = renderInlineRuns(name, { bold: true }, baseHalfPt);
+  paras.push(makeParagraph(nameXml, { spaceBefore: 0, spaceAfter: 20, lineSpacing: 240, keepNext: true }));
+  if (title.trim()) {
+    const { xml: titleXml } = renderInlineRuns(title, {}, smallHalfPt);
+    paras.push(makeParagraph(titleXml, { spaceBefore: 0, spaceAfter: 20, lineSpacing: 240, keepNext: true }));
+  }
+  if (office.trim()) {
+    const { xml: officeXml } = renderInlineRuns(office, { color: COLORS.TextMuted }, smallHalfPt);
+    paras.push(makeParagraph(officeXml, { spaceBefore: 0, spaceAfter: 0, lineSpacing: 240 }));
+  }
+  return `<w:tc><w:tcPr><w:tcW w:w="${widthTwips}" w:type="dxa"/></w:tcPr>${paras.join("")}</w:tc>`;
+}
+function renderBorderlessTable(gridWidths, cellsXml, totalWidth) {
+  const grid = gridWidths.map((w) => `<w:gridCol w:w="${w}"/>`).join("");
+  return `<w:tbl>
+    <w:tblPr>
+      <w:tblW w:w="${totalWidth}" w:type="dxa"/>
+      <w:tblLayout w:type="fixed"/>
+      <w:tblBorders>
+        <w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      </w:tblBorders>
+      <w:tblCellMar>
+        <w:top w:w="0" w:type="dxa"/>
+        <w:left w:w="0" w:type="dxa"/>
+        <w:bottom w:w="0" w:type="dxa"/>
+        <w:right w:w="0" w:type="dxa"/>
+      </w:tblCellMar>
+    </w:tblPr>
+    <w:tblGrid>${grid}</w:tblGrid>
+    <w:tr><w:trPr><w:cantSplit/></w:trPr>${cellsXml}</w:tr>
+  </w:tbl>
+  ${makeParagraph("", { spaceBefore: 0, spaceAfter: 120 })}`;
+}
+function makeInlineImageParagraph(relId, drawingId, fileName, widthEmu, heightEmu) {
+  const run = `<w:r>
+    <w:drawing>
+      <wp:inline distT="0" distB="0" distL="0" distR="0">
+        <wp:extent cx="${widthEmu}" cy="${heightEmu}"/>
+        <wp:effectExtent l="0" t="0" r="0" b="0"/>
+        <wp:docPr id="${drawingId}" name="${escapeXml(fileName)}"/>
+        <wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>
+        <a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+            <pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+              <pic:nvPicPr>
+                <pic:cNvPr id="${drawingId}" name="${escapeXml(fileName)}"/>
+                <pic:cNvPicPr/>
+              </pic:nvPicPr>
+              <pic:blipFill>
+                <a:blip r:embed="${relId}"/>
+                <a:stretch><a:fillRect/></a:stretch>
+              </pic:blipFill>
+              <pic:spPr>
+                <a:xfrm><a:off x="0" y="0"/><a:ext cx="${widthEmu}" cy="${heightEmu}"/></a:xfrm>
+                <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+              </pic:spPr>
+            </pic:pic>
+          </a:graphicData>
+        </a:graphic>
+      </wp:inline>
+    </w:drawing>
+  </w:r>`;
+  return makeParagraph(run, { align: "center", spaceBefore: 60, spaceAfter: 120 });
+}
+function spawnSimple(command, args, cwd, env) {
+  return new Promise((resolve) => {
+    const child = spawn3(command, args, {
+      cwd,
+      env,
+      stdio: "ignore",
+      windowsHide: true
+    });
+    child.on("error", () => resolve(1));
+    child.on("close", (code) => resolve(code ?? 1));
+  });
+}
+async function renderTikzSnippetToPng(tikzBlock, ctx) {
+  const tempDir = await fsp5.mkdtemp(path10.join(os2.tmpdir(), "micto-tikz-"));
+  try {
+    const texSource = `\\documentclass[border=4pt]{standalone}
+\\usepackage[T1]{fontenc}
+\\usepackage[utf8]{inputenc}
+\\usepackage[scaled=0.95]{helvet}
+\\renewcommand{\\familydefault}{\\sfdefault}
+\\usepackage{xcolor}
+\\usepackage{tikz}
+\\usetikzlibrary{positioning, shapes.geometric, arrows.meta, fit, backgrounds, calc}
+\\definecolor{MictoBlue}{HTML}{3C54A5}
+\\definecolor{MictoBlueDark}{HTML}{273975}
+\\definecolor{MictoTint}{HTML}{EEF2FA}
+\\definecolor{RuleGray}{HTML}{94A3B8}
+\\definecolor{TextMuted}{HTML}{475569}
+\\definecolor{AlertRed}{HTML}{991B1B}
+\\definecolor{AlertRedBg}{HTML}{FEF2F2}
+\\definecolor{WarnAmber}{HTML}{92400E}
+\\definecolor{WarnAmberBg}{HTML}{FFFBEB}
+\\definecolor{ZoneGray}{HTML}{F8FAFC}
+\\definecolor{OkGreen}{HTML}{166534}
+\\definecolor{OkGreenBg}{HTML}{F0FDF4}
+\\begin{document}
+${tikzBlock}
+\\end{document}
+`;
+    const texFile = path10.join(tempDir, "diagram.tex");
+    await fsp5.writeFile(texFile, texSource, "utf8");
+    const latexCode = await spawnSimple(
+      "pdflatex",
+      ["-interaction=nonstopmode", "-halt-on-error", "diagram.tex"],
+      tempDir
+    );
+    if (latexCode !== 0) return null;
+    const pdfPath = path10.join(tempDir, "diagram.pdf");
+    if (!fs8.existsSync(pdfPath)) return null;
+    const ppmCode = await spawnSimple(
+      "pdftoppm",
+      ["-png", "-r", "300", "-singlefile", pdfPath, path10.join(tempDir, "diagram")],
+      tempDir
+    );
+    const pngPath = path10.join(tempDir, "diagram.png");
+    if (ppmCode !== 0 || !fs8.existsSync(pngPath)) return null;
+    return await fsp5.readFile(pngPath);
+  } catch {
+    return null;
+  } finally {
+    await fsp5.rm(tempDir, { recursive: true, force: true });
+  }
+}
+function renderListItems(body, numId, level, ctx) {
+  const blocks = [];
+  const baseHalfPt = ctx.meta.fontSizePt * 2;
+  let i = 0;
+  const items = [];
+  let current = "";
+  let inItem = false;
+  let nestDepth = 0;
+  while (i < body.length) {
+    if (body.startsWith("\\begin{itemize}", i) || body.startsWith("\\begin{enumerate}", i)) {
+      const len = body.startsWith("\\begin{itemize}", i) ? "\\begin{itemize}".length : "\\begin{enumerate}".length;
+      nestDepth++;
+      if (inItem) current += body.slice(i, i + len);
+      i += len;
+      continue;
+    }
+    if (body.startsWith("\\end{itemize}", i) || body.startsWith("\\end{enumerate}", i)) {
+      const len = body.startsWith("\\end{itemize}", i) ? "\\end{itemize}".length : "\\end{enumerate}".length;
+      nestDepth = Math.max(0, nestDepth - 1);
+      if (inItem) current += body.slice(i, i + len);
+      i += len;
+      continue;
+    }
+    if (nestDepth === 0 && body.startsWith("\\item", i) && !/[a-zA-Z]/.test(body[i + 5] ?? "")) {
+      if (inItem) items.push(current.trim());
+      inItem = true;
+      current = "";
+      i += 5;
+      const opt = readOptArg(body, i);
+      if (opt) {
+        current += `\\textbf{${opt.value}} `;
+        i = opt.nextPos;
+      }
+      continue;
+    }
+    if (inItem) current += body[i];
+    i++;
+  }
+  if (inItem && current.trim()) items.push(current.trim());
+  for (const item of items) {
+    const nestedMatch = item.match(/\\begin\{(itemize|enumerate)\}/);
+    if (nestedMatch && nestedMatch.index !== void 0) {
+      const envName = nestedMatch[1];
+      const before = item.slice(0, nestedMatch.index).trim();
+      const afterBegin = nestedMatch.index + nestedMatch[0].length;
+      const nestedEnv = readEnvironmentBody(item, afterBegin, envName);
+      if (before) {
+        const { xml } = renderInlineRuns(before, {}, baseHalfPt);
+        blocks.push(
+          makeParagraph(xml, {
+            styleId: "ListParagraph",
+            numId,
+            ilvl: level,
+            spaceBefore: 0,
+            spaceAfter: 50,
+            lineSpacing: ctx.meta.mode === "formal" ? 480 : 276
+          })
+        );
+      }
+      if (nestedEnv) {
+        blocks.push(
+          renderListItems(nestedEnv.body, envName === "itemize" ? 1 : 2, Math.min(2, level + 1), ctx)
+        );
+      }
+    } else {
+      const { xml } = renderInlineRuns(item, {}, baseHalfPt);
+      blocks.push(
+        makeParagraph(xml, {
+          styleId: "ListParagraph",
+          numId,
+          ilvl: level,
+          spaceBefore: 0,
+          spaceAfter: 50,
+          lineSpacing: ctx.meta.mode === "formal" ? 480 : 276
+        })
+      );
+    }
+  }
+  return blocks.join("\n");
+}
+async function parseBodyToWordXml(bodyTex, ctx) {
+  const blocks = [];
+  const baseHalfPt = ctx.meta.fontSizePt * 2;
+  let textBuffer = "";
+  const flushParagraphs = () => {
+    const raw = textBuffer;
+    textBuffer = "";
+    if (!raw.trim()) return;
+    const chunks = raw.split(/\n\s*\n/);
+    for (const chunk of chunks) {
+      const pXml = renderPlainParagraph(chunk, ctx);
+      if (pXml) blocks.push(pXml);
+    }
+  };
+  let i = 0;
+  while (i < bodyTex.length) {
+    if (bodyTex[i] !== "\\") {
+      textBuffer += bodyTex[i];
+      i++;
+      continue;
+    }
+    if (bodyTex.startsWith("\\begin{", i)) {
+      const envArg = readBraceArg(bodyTex, i + "\\begin".length);
+      if (envArg) {
+        const envName = envArg.value.trim();
+        const env = readEnvironmentBody(bodyTex, envArg.nextPos, envName);
+        if (env) {
+          flushParagraphs();
+          i = env.nextPos;
+          if (envName === "itemize" || envName === "enumerate") {
+            let inner = env.body;
+            const opt = readOptArg(inner, 0);
+            if (opt) inner = inner.slice(opt.nextPos);
+            blocks.push(renderListItems(inner, envName === "itemize" ? 1 : 2, 0, ctx));
+            continue;
+          }
+          if (envName === "mictoinfo" || envName === "techNote" || envName === "mictowarn" || envName === "techWarn" || envName === "mictoalert" || envName === "techAlert") {
+            const titleArg = readBraceArg(env.body, 0);
+            const title = titleArg ? titleArg.value : "";
+            const content = titleArg ? env.body.slice(titleArg.nextPos) : env.body;
+            const kind = envName === "mictoalert" || envName === "techAlert" ? "alert" : envName === "mictowarn" || envName === "techWarn" ? "warn" : "info";
+            blocks.push(renderCalloutBox(kind, title, content, ctx));
+            continue;
+          }
+          if (envName === "mictometa") {
+            ctx.tableCount++;
+            const metaSpec = "|P{0.18\\textwidth}|L|P{0.16\\textwidth}|P{0.24\\textwidth}|";
+            blocks.push(renderLatexTable(metaSpec, env.body, ctx, Math.max(16, baseHalfPt - 4), true));
+            blocks.push(makeParagraph("", { spaceBefore: 0, spaceAfter: 80 }));
+            continue;
+          }
+          if (envName === "table" || envName === "table*") {
+            let inner = env.body;
+            const posOpt = readOptArg(inner, 0);
+            if (posOpt) inner = inner.slice(posOpt.nextPos);
+            const capIdx = inner.indexOf("\\caption");
+            if (capIdx !== -1) {
+              const capArg = readBraceArg(inner, capIdx + "\\caption".length);
+              if (capArg) {
+                ctx.tableCount++;
+                const labelRun = makeTextRun(`Table ${ctx.tableCount}`, { bold: true }, baseHalfPt);
+                const { xml: capRuns } = renderInlineRuns(capArg.value, { italic: true }, baseHalfPt);
+                blocks.push(
+                  makeParagraph(labelRun, { spaceBefore: 120, spaceAfter: 20, keepNext: true }),
+                  makeParagraph(capRuns, { spaceBefore: 0, spaceAfter: 80, keepNext: true })
+                );
+              }
+            }
+            const tabMatch = inner.match(/\\begin\{(tabularx|tabular|longtable)\}/);
+            if (tabMatch && tabMatch.index !== void 0) {
+              const tabEnvName = tabMatch[1];
+              const tabBody = readEnvironmentBody(
+                inner,
+                tabMatch.index + tabMatch[0].length,
+                tabEnvName
+              );
+              if (tabBody) {
+                let ptr = 0;
+                if (tabEnvName === "tabularx") {
+                  const wArg = readBraceArg(tabBody.body, ptr);
+                  if (wArg) ptr = wArg.nextPos;
+                }
+                const specArg = readBraceArg(tabBody.body, ptr);
+                if (specArg) {
+                  const tblFont = /\\footnotesize\b/.test(inner) ? Math.max(16, baseHalfPt - 4) : /\\small\b/.test(inner) ? Math.max(18, baseHalfPt - 2) : Math.max(18, baseHalfPt - 2);
+                  blocks.push(
+                    renderLatexTable(specArg.value, tabBody.body.slice(specArg.nextPos), ctx, tblFont)
+                  );
+                  blocks.push(makeParagraph("", { spaceBefore: 0, spaceAfter: 100 }));
+                }
+              }
+            }
+            continue;
+          }
+          if (envName === "tabularx" || envName === "tabular" || envName === "longtable") {
+            ctx.tableCount++;
+            let ptr = 0;
+            if (envName === "tabularx") {
+              const wArg = readBraceArg(env.body, ptr);
+              if (wArg) ptr = wArg.nextPos;
+            }
+            const specArg = readBraceArg(env.body, ptr);
+            if (specArg) {
+              blocks.push(
+                renderLatexTable(
+                  specArg.value,
+                  env.body.slice(specArg.nextPos),
+                  ctx,
+                  Math.max(18, baseHalfPt - 2)
+                )
+              );
+              blocks.push(makeParagraph("", { spaceBefore: 0, spaceAfter: 100 }));
+            }
+            continue;
+          }
+          if (envName === "lstlisting") {
+            let inner = env.body;
+            let caption;
+            const opt = readOptArg(inner, 0);
+            if (opt) {
+              const capMatch = opt.value.match(/caption\s*=\s*(?:\{([^}]*)\}|([^,\]]+))/);
+              caption = (capMatch?.[1] ?? capMatch?.[2])?.trim();
+              inner = inner.slice(opt.nextPos);
+            }
+            blocks.push(renderCodeListing(caption, inner, ctx));
+            continue;
+          }
+          if (envName === "apareferences") {
+            const entries = env.body.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+            for (const entry of entries) {
+              const { xml } = renderInlineRuns(entry, {}, baseHalfPt);
+              if (xml) {
+                blocks.push(
+                  makeParagraph(xml, {
+                    leftIndent: 720,
+                    hangingIndent: 720,
+                    spaceBefore: 0,
+                    spaceAfter: 120,
+                    lineSpacing: 240
+                  })
+                );
+              }
+            }
+            continue;
+          }
+          if (envName === "figure" || envName === "figure*") {
+            let inner = env.body;
+            const posOpt = readOptArg(inner, 0);
+            if (posOpt) inner = inner.slice(posOpt.nextPos);
+            ctx.figureCount++;
+            const capIdx = inner.indexOf("\\caption");
+            if (capIdx !== -1) {
+              const capArg = readBraceArg(inner, capIdx + "\\caption".length);
+              if (capArg) {
+                const labelRun = makeTextRun(`Figure ${ctx.figureCount}`, { bold: true }, baseHalfPt);
+                const { xml: capRuns } = renderInlineRuns(capArg.value, { italic: true }, baseHalfPt);
+                blocks.push(
+                  makeParagraph(labelRun, { spaceBefore: 120, spaceAfter: 20, keepNext: true }),
+                  makeParagraph(capRuns, { spaceBefore: 0, spaceAfter: 80, keepNext: true })
+                );
+              }
+            }
+            let embedded = false;
+            const imgIdx = inner.indexOf("\\includegraphics");
+            if (imgIdx !== -1) {
+              let p3 = imgIdx + "\\includegraphics".length;
+              const opt = readOptArg(inner, p3);
+              if (opt) p3 = opt.nextPos;
+              const pathArg = readBraceArg(inner, p3);
+              if (pathArg) {
+                const rawName = pathArg.value.trim();
+                const candidates = [
+                  path10.resolve(ctx.texDir, rawName),
+                  path10.resolve(ctx.assetsDir, rawName),
+                  path10.resolve(ctx.texDir, `${rawName}.png`),
+                  path10.resolve(ctx.assetsDir, `${rawName}.png`)
+                ];
+                const found = candidates.find((c) => fs8.existsSync(c));
+                if (found) {
+                  const data = await fsp5.readFile(found);
+                  const ext = path10.extname(found).slice(1).toLowerCase() || "png";
+                  const dims = readImageDimensions(data, ext);
+                  const relId = `rIdImg${ctx.media.length + 1}`;
+                  const mediaName = `figure-${ctx.figureCount}.${ext}`;
+                  ctx.media.push({
+                    relId,
+                    fileName: mediaName,
+                    ext,
+                    data,
+                    widthPx: dims.width,
+                    heightPx: dims.height
+                  });
+                  const maxW = Math.round(ctx.contentWidthTwips * 635 * 0.92);
+                  const h = Math.round(maxW * dims.height / Math.max(1, dims.width));
+                  blocks.push(
+                    makeInlineImageParagraph(relId, ctx.nextDrawingId++, mediaName, maxW, h)
+                  );
+                  embedded = true;
+                }
+              }
+            }
+            if (!embedded && inner.includes("\\begin{tikzpicture}")) {
+              const tkStart = inner.indexOf("\\begin{tikzpicture}");
+              const tkEnv = readEnvironmentBody(
+                inner,
+                tkStart + "\\begin{tikzpicture}".length,
+                "tikzpicture"
+              );
+              if (tkEnv) {
+                const fullTikz = inner.slice(tkStart, tkEnv.nextPos);
+                const png = await renderTikzSnippetToPng(fullTikz, ctx);
+                if (png) {
+                  const dims = readImageDimensions(png, "png");
+                  const relId = `rIdImg${ctx.media.length + 1}`;
+                  const mediaName = `diagram-${ctx.figureCount}.png`;
+                  ctx.media.push({
+                    relId,
+                    fileName: mediaName,
+                    ext: "png",
+                    data: png,
+                    widthPx: dims.width,
+                    heightPx: dims.height
+                  });
+                  const maxW = Math.round(ctx.contentWidthTwips * 635 * 0.94);
+                  const h = Math.round(maxW * dims.height / Math.max(1, dims.width));
+                  blocks.push(
+                    makeInlineImageParagraph(relId, ctx.nextDrawingId++, mediaName, maxW, h)
+                  );
+                  embedded = true;
+                }
+              }
+            }
+            if (!embedded) {
+              blocks.push(
+                renderCalloutBox(
+                  "info",
+                  `Figure ${ctx.figureCount}`,
+                  "[Diagram / Figure placeholder \u2014 compile with pdflatex or insert diagram image here.]",
+                  ctx
+                )
+              );
+            }
+            continue;
+          }
+          if (envName === "center" || envName === "singlespace") {
+            const innerXml2 = await parseBodyToWordXml(env.body, ctx);
+            blocks.push(innerXml2);
+            continue;
+          }
+          const innerXml = await parseBodyToWordXml(env.body, ctx);
+          blocks.push(innerXml);
+          continue;
+        }
+      }
+    }
+    const cmdMatch = bodyTex.slice(i + 1).match(/^([a-zA-Z@]+)(\*?)/);
+    if (!cmdMatch) {
+      textBuffer += bodyTex[i];
+      i++;
+      continue;
+    }
+    const cmd = cmdMatch[1];
+    const starred = cmdMatch[2] === "*";
+    const afterCmd = i + 1 + cmdMatch[0].length;
+    if (cmd === "thispagestyle") {
+      const arg = readBraceArg(bodyTex, afterCmd);
+      if (arg) {
+        if (arg.value.trim() === "mictocover") {
+          ctx.meta.suppressFirstPageNum = true;
+        }
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "mictocover") {
+      const args = [];
+      let p3 = afterCmd;
+      for (let a = 0; a < 7; a++) {
+        const res = readBraceArg(bodyTex, p3);
+        if (!res) break;
+        args.push(res.value);
+        p3 = res.nextPos;
+      }
+      if (args.length === 7) {
+        flushParagraphs();
+        ctx.meta.suppressFirstPageNum = true;
+        const [docType, mainTitle, subtitle, preparedBy, submittedTo, dateStr, codeStr] = args;
+        const { xml: typeXml } = renderInlineRuns(
+          docType,
+          { bold: true, color: COLORS.MictoBlue, uppercase: true },
+          Math.max(18, baseHalfPt - 2)
+        );
+        const { xml: titleXml } = renderInlineRuns(
+          mainTitle,
+          { bold: true, color: COLORS.MictoBlueDark },
+          36
+        );
+        const { xml: subXml } = renderInlineRuns(
+          subtitle,
+          { color: COLORS.TextMuted },
+          24
+        );
+        const { xml: prepXml } = renderInlineRuns(preparedBy, {}, baseHalfPt);
+        const { xml: submXml } = renderInlineRuns(submittedTo, {}, baseHalfPt);
+        const { xml: dateXml } = renderInlineRuns(`\\textbf{Date:} ${dateStr}`, {}, baseHalfPt);
+        blocks.push(
+          makeParagraph(typeXml, {
+            align: "center",
+            spaceBefore: 720,
+            spaceAfter: 240,
+            bottomBorder: { color: COLORS.MictoBlue, sz: 12 }
+          }),
+          makeParagraph(titleXml, { align: "center", spaceBefore: 240, spaceAfter: 160, lineSpacing: 260 }),
+          makeParagraph(subXml, {
+            align: "center",
+            spaceBefore: 0,
+            spaceAfter: 600,
+            bottomBorder: { color: COLORS.RuleGray, sz: 6 }
+          }),
+          makeParagraph(makeTextRun("Prepared by:", { bold: true }, baseHalfPt), {
+            align: "center",
+            spaceBefore: 480,
+            spaceAfter: 40
+          }),
+          makeParagraph(prepXml, { align: "center", spaceBefore: 0, spaceAfter: 360, lineSpacing: 260 }),
+          makeParagraph(makeTextRun("Submitted to:", { bold: true }, baseHalfPt), {
+            align: "center",
+            spaceBefore: 120,
+            spaceAfter: 40
+          }),
+          makeParagraph(submXml, { align: "center", spaceBefore: 0, spaceAfter: 440, lineSpacing: 260 }),
+          makeParagraph(dateXml, { align: "center", spaceBefore: 120, spaceAfter: 80 })
+        );
+        if (codeStr.trim()) {
+          const { xml: codeXml } = renderInlineRuns(
+            `\\textbf{Document Control No.:} ${codeStr}`,
+            { color: COLORS.TextMuted },
+            Math.max(18, baseHalfPt - 2)
+          );
+          blocks.push(makeParagraph(codeXml, { align: "center", spaceBefore: 0, spaceAfter: 0 }));
+        }
+        blocks.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+        i = p3;
+        continue;
+      }
+    }
+    if (cmd === "mictotitleblock") {
+      const a1 = readBraceArg(bodyTex, afterCmd);
+      const a2 = a1 ? readBraceArg(bodyTex, a1.nextPos) : null;
+      const a3 = a2 ? readBraceArg(bodyTex, a2.nextPos) : null;
+      if (a1 && a2 && a3) {
+        flushParagraphs();
+        const { xml: catXml } = renderInlineRuns(
+          a1.value,
+          { bold: true, color: COLORS.MictoBlue, uppercase: true },
+          18
+        );
+        const { xml: titleXml } = renderInlineRuns(
+          a2.value,
+          { bold: true, color: COLORS.MictoBlueDark },
+          30
+        );
+        blocks.push(
+          makeParagraph(catXml, {
+            spaceBefore: 0,
+            spaceAfter: 60,
+            topBorder: { color: COLORS.MictoBlue, sz: 12 }
+          })
+        );
+        if (a3.value.trim()) {
+          const { xml: subXml } = renderInlineRuns(a3.value, { color: COLORS.TextMuted }, baseHalfPt);
+          blocks.push(
+            makeParagraph(titleXml, { spaceBefore: 0, spaceAfter: 60, lineSpacing: 252 }),
+            makeParagraph(subXml, {
+              spaceBefore: 0,
+              spaceAfter: 160,
+              bottomBorder: { color: COLORS.RuleGray, sz: 6 }
+            })
+          );
+        } else {
+          blocks.push(
+            makeParagraph(titleXml, {
+              spaceBefore: 0,
+              spaceAfter: 160,
+              bottomBorder: { color: COLORS.RuleGray, sz: 6 }
+            })
+          );
+        }
+        i = a3.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "mictomemoblock") {
+      const args = [];
+      let p3 = afterCmd;
+      for (let a = 0; a < 6; a++) {
+        const res = readBraceArg(bodyTex, p3);
+        if (!res) break;
+        args.push(res.value);
+        p3 = res.nextPos;
+      }
+      if (args.length === 6) {
+        flushParagraphs();
+        const [memoNo, to, thru, from, dateStr, subject] = args;
+        blocks.push(
+          makeParagraph(
+            makeTextRun("MEMORANDUM", { bold: true, color: COLORS.MictoBlueDark }, 26),
+            { align: "center", spaceBefore: 0, spaceAfter: 40 }
+          )
+        );
+        if (memoNo.trim()) {
+          const { xml: noXml } = renderInlineRuns(
+            memoNo,
+            { bold: true, color: COLORS.MictoBlue },
+            Math.max(18, baseHalfPt - 2)
+          );
+          blocks.push(makeParagraph(noXml, { align: "center", spaceBefore: 0, spaceAfter: 140 }));
+        }
+        const memoRows = [
+          `\\textbf{TO} & : & ${to} \\\\`
+        ];
+        if (thru.trim()) {
+          memoRows.push(`\\textbf{THRU} & : & ${thru} \\\\`);
+        }
+        memoRows.push(
+          `\\textbf{FROM} & : & ${from} \\\\`,
+          `\\textbf{DATE} & : & ${dateStr} \\\\`,
+          `\\textbf{SUBJECT} & : & \\textbf{${subject}} \\\\`
+        );
+        blocks.push(
+          renderLatexTable("P{2.2cm}P{0.4cm}L", memoRows.join("\n"), ctx, baseHalfPt, false),
+          makeParagraph("", {
+            spaceBefore: 40,
+            spaceAfter: 160,
+            bottomBorder: { color: COLORS.MictoBlue, sz: 10 }
+          })
+        );
+        i = p3;
+        continue;
+      }
+    }
+    if (cmd === "printmictocontents" || cmd === "tableofcontents") {
+      flushParagraphs();
+      blocks.push(
+        makeParagraph(
+          makeTextRun("TABLE OF CONTENTS", { bold: true, color: COLORS.MictoBlueDark }, baseHalfPt + 2),
+          { align: "center", spaceBefore: 0, spaceAfter: 180, keepNext: true }
+        ),
+        `<w:p>
+          <w:r><w:fldChar w:fldCharType="begin"/></w:r>
+          <w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r>
+          <w:r><w:fldChar w:fldCharType="separate"/></w:r>
+          <w:r>${makeRunProps({ italic: true, color: COLORS.TextMuted }, baseHalfPt)}<w:t>Right-click and choose "Update Field" in Microsoft Word to refresh Table of Contents page numbers.</w:t></w:r>
+          <w:r><w:fldChar w:fldCharType="end"/></w:r>
+        </w:p>`,
+        '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+      );
+      i = afterCmd;
+      continue;
+    }
+    if (cmd === "section" || cmd === "unnumberedsection") {
+      const arg = readBraceArg(bodyTex, afterCmd);
+      if (arg) {
+        flushParagraphs();
+        const isNumbered = cmd === "section" && !starred;
+        let headingText = arg.value.trim();
+        if (isNumbered) {
+          ctx.sectionCount++;
+          ctx.subsectionCount = 0;
+          headingText = `${toRoman(ctx.sectionCount)}.  ${headingText}`;
+        }
+        const isReportOrCompact = ctx.meta.mode === "report" || ctx.meta.mode === "compact";
+        const { xml } = renderInlineRuns(
+          headingText,
+          {
+            bold: true,
+            uppercase: true,
+            color: isReportOrCompact ? COLORS.MictoBlueDark : COLORS.black
+          },
+          baseHalfPt
+        );
+        blocks.push(
+          makeParagraph(xml, {
+            styleId: "Heading1",
+            align: isReportOrCompact ? "left" : "center",
+            spaceBefore: ctx.meta.mode === "compact" ? 200 : 280,
+            spaceAfter: ctx.meta.mode === "compact" ? 80 : 120,
+            keepNext: true,
+            pageBreakBefore: ctx.meta.sectionBreaks && ctx.sectionCount > 1
+          })
+        );
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "subsection" || cmd === "unnumberedsubsection") {
+      const arg = readBraceArg(bodyTex, afterCmd);
+      if (arg) {
+        flushParagraphs();
+        const isNumbered = cmd === "subsection" && !starred;
+        let headingText = arg.value.trim();
+        if (isNumbered) {
+          ctx.subsectionCount++;
+          headingText = `${toAlpha(ctx.subsectionCount)}.  ${headingText}`;
+        }
+        const { xml } = renderInlineRuns(headingText, { bold: true }, baseHalfPt);
+        blocks.push(
+          makeParagraph(xml, {
+            styleId: "Heading2",
+            spaceBefore: ctx.meta.mode === "compact" ? 140 : 200,
+            spaceAfter: 80,
+            keepNext: true
+          })
+        );
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "subsubsection") {
+      const arg = readBraceArg(bodyTex, afterCmd);
+      if (arg) {
+        flushParagraphs();
+        const { xml } = renderInlineRuns(arg.value.trim(), { bold: true, italic: true }, baseHalfPt);
+        blocks.push(
+          makeParagraph(xml, {
+            styleId: "Heading3",
+            spaceBefore: 120,
+            spaceAfter: 40,
+            keepNext: true
+          })
+        );
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "mictosignatory") {
+      const args = [];
+      let p3 = afterCmd;
+      for (let a = 0; a < 4; a++) {
+        const res = readBraceArg(bodyTex, p3);
+        if (!res) break;
+        args.push(res.value);
+        p3 = res.nextPos;
+      }
+      if (args.length === 4) {
+        flushParagraphs();
+        const leftW = Math.round(ctx.contentWidthTwips * 0.52);
+        const rightW = ctx.contentWidthTwips - leftW;
+        const cell = renderSignatoryCell(args[0], args[1], args[2], args[3], leftW, ctx);
+        const spacer = `<w:tc><w:tcPr><w:tcW w:w="${rightW}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`;
+        blocks.push(renderBorderlessTable([leftW, rightW], `${cell}${spacer}`, ctx.contentWidthTwips));
+        i = p3;
+        continue;
+      }
+    }
+    if (cmd === "mictosignatorypair") {
+      const args = [];
+      let p3 = afterCmd;
+      for (let a = 0; a < 8; a++) {
+        const res = readBraceArg(bodyTex, p3);
+        if (!res) break;
+        args.push(res.value);
+        p3 = res.nextPos;
+      }
+      if (args.length === 8) {
+        flushParagraphs();
+        const colW = Math.round(ctx.contentWidthTwips * 0.47);
+        const gapW = ctx.contentWidthTwips - colW * 2;
+        const leftCell = renderSignatoryCell(args[0], args[1], args[2], args[3], colW, ctx);
+        const gapCell = `<w:tc><w:tcPr><w:tcW w:w="${gapW}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`;
+        const rightCell = renderSignatoryCell(args[4], args[5], args[6], args[7], colW, ctx);
+        blocks.push(
+          renderBorderlessTable(
+            [colW, gapW, colW],
+            `${leftCell}${gapCell}${rightCell}`,
+            ctx.contentWidthTwips
+          )
+        );
+        i = p3;
+        continue;
+      }
+    }
+    if (cmd === "clearpage" || cmd === "newpage") {
+      flushParagraphs();
+      const last = blocks[blocks.length - 1] ?? "";
+      if (!last.includes('<w:br w:type="page"/>')) {
+        blocks.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      }
+      i = afterCmd;
+      continue;
+    }
+    if (cmd === "note") {
+      const arg = readBraceArg(bodyTex, afterCmd);
+      if (arg) {
+        flushParagraphs();
+        const { xml } = renderInlineRuns(
+          arg.value,
+          { italic: true, color: COLORS.TextMuted },
+          Math.max(18, baseHalfPt - 2)
+        );
+        blocks.push(makeParagraph(xml, { spaceBefore: 40, spaceAfter: 120, lineSpacing: 252 }));
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    if (cmd === "vspace") {
+      const arg = readBraceArg(bodyTex, afterCmd);
+      if (arg) {
+        flushParagraphs();
+        i = arg.nextPos;
+        continue;
+      }
+    }
+    textBuffer += bodyTex.slice(i, afterCmd);
+    i = afterCmd;
+  }
+  flushParagraphs();
+  return blocks.join("\n");
+}
+function makeAnchoredBannerRun(relId, drawingId, name, widthEmu, heightEmu, posYEmu) {
+  return `<w:r>
+    <w:drawing>
+      <wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251658240" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">
+        <wp:simplePos x="0" y="0"/>
+        <wp:positionH relativeFrom="page"><wp:posOffset>${BANNER_X_EMU}</wp:posOffset></wp:positionH>
+        <wp:positionV relativeFrom="page"><wp:posOffset>${posYEmu}</wp:posOffset></wp:positionV>
+        <wp:extent cx="${widthEmu}" cy="${heightEmu}"/>
+        <wp:effectExtent l="0" t="0" r="0" b="0"/>
+        <wp:wrapNone/>
+        <wp:docPr id="${drawingId}" name="${escapeXml(name)}"/>
+        <wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>
+        <a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+            <pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+              <pic:nvPicPr>
+                <pic:cNvPr id="${drawingId}" name="${escapeXml(name)}"/>
+                <pic:cNvPicPr/>
+              </pic:nvPicPr>
+              <pic:blipFill>
+                <a:blip r:embed="${relId}"/>
+                <a:stretch><a:fillRect/></a:stretch>
+              </pic:blipFill>
+              <pic:spPr>
+                <a:xfrm><a:off x="0" y="0"/><a:ext cx="${widthEmu}" cy="${heightEmu}"/></a:xfrm>
+                <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+              </pic:spPr>
+            </pic:pic>
+          </a:graphicData>
+        </a:graphic>
+      </wp:anchor>
+    </w:drawing>
+  </w:r>`;
+}
+function buildHeaderXml(headerHeightEmu) {
+  const bannerRun = headerHeightEmu !== null ? makeAnchoredBannerRun(
+    "rIdHeader",
+    9001,
+    "MICTO Header Banner",
+    BANNER_WIDTH_EMU,
+    headerHeightEmu,
+    BANNER_MARGIN_EMU
+  ) : "";
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+  <w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${bannerRun}</w:p>
+</w:hdr>`;
+}
+function buildFooterXml(footerHeightEmu, docCode, includePageNumbers, contentWidthTwips) {
+  const bannerRun = footerHeightEmu !== null ? makeAnchoredBannerRun(
+    "rIdFooter",
+    includePageNumbers ? 9002 : 9003,
+    "MICTO Footer Banner",
+    BANNER_WIDTH_EMU,
+    footerHeightEmu,
+    A4_HEIGHT_EMU - BANNER_MARGIN_EMU - footerHeightEmu
+  ) : "";
+  const mutedProps = makeRunProps({ color: COLORS.TextMuted }, 17);
+  const codeRun = docCode ? `<w:r>${mutedProps}<w:t>${escapeXml(docCode)}</w:t></w:r>` : "";
+  const pageNumRuns = includePageNumbers ? `<w:r><w:tab/></w:r>
+      <w:r>${mutedProps}<w:t xml:space="preserve">Page </w:t></w:r>
+      <w:r>${mutedProps}<w:fldChar w:fldCharType="begin"/></w:r>
+      <w:r>${mutedProps}<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>
+      <w:r>${mutedProps}<w:fldChar w:fldCharType="separate"/></w:r>
+      <w:r>${mutedProps}<w:t>1</w:t></w:r>
+      <w:r>${mutedProps}<w:fldChar w:fldCharType="end"/></w:r>
+      <w:r>${mutedProps}<w:t xml:space="preserve"> of </w:t></w:r>
+      <w:r>${mutedProps}<w:fldChar w:fldCharType="begin"/></w:r>
+      <w:r>${mutedProps}<w:instrText xml:space="preserve"> NUMPAGES </w:instrText></w:r>
+      <w:r>${mutedProps}<w:fldChar w:fldCharType="separate"/></w:r>
+      <w:r>${mutedProps}<w:t>1</w:t></w:r>
+      <w:r>${mutedProps}<w:fldChar w:fldCharType="end"/></w:r>` : "";
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+  <w:p>
+    <w:pPr>
+      <w:tabs><w:tab w:val="right" w:pos="${contentWidthTwips}"/></w:tabs>
+      <w:spacing w:before="0" w:after="0"/>
+    </w:pPr>
+    ${bannerRun}${codeRun}${pageNumRuns}
+  </w:p>
+</w:ftr>`;
+}
+function buildStylesXml(fontSizePt) {
+  const halfPt = fontSizePt * 2;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="${FONT_SANS}" w:hAnsi="${FONT_SANS}" w:cs="${FONT_SANS}"/>
+        <w:sz w:val="${halfPt}"/>
+        <w:szCs w:val="${halfPt}"/>
+      </w:rPr>
+    </w:rPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:qFormat/>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr><w:outlineLvl w:val="0"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="${COLORS.MictoBlueDark}"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr><w:outlineLvl w:val="1"/></w:pPr>
+    <w:rPr><w:b/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading3">
+    <w:name w:val="heading 3"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr><w:outlineLvl w:val="2"/></w:pPr>
+    <w:rPr><w:b/><w:i/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="ListParagraph">
+    <w:name w:val="List Paragraph"/>
+    <w:basedOn w:val="Normal"/>
+    <w:qFormat/>
+  </w:style>
+</w:styles>`;
+}
+function buildNumberingXml() {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:abstractNum w:abstractNumId="0">
+    <w:multiLevelType w:val="hybridMultilevel"/>
+    <w:lvl w:ilvl="0">
+      <w:start w:val="1"/>
+      <w:numFmt w:val="bullet"/>
+      <w:lvlText w:val="\u2022"/>
+      <w:lvlJc w:val="left"/>
+      <w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>
+      <w:rPr><w:rFonts w:ascii="${FONT_SANS}" w:hAnsi="${FONT_SANS}"/></w:rPr>
+    </w:lvl>
+    <w:lvl w:ilvl="1">
+      <w:start w:val="1"/>
+      <w:numFmt w:val="bullet"/>
+      <w:lvlText w:val="\u25E6"/>
+      <w:lvlJc w:val="left"/>
+      <w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr>
+      <w:rPr><w:rFonts w:ascii="${FONT_SANS}" w:hAnsi="${FONT_SANS}"/></w:rPr>
+    </w:lvl>
+    <w:lvl w:ilvl="2">
+      <w:start w:val="1"/>
+      <w:numFmt w:val="bullet"/>
+      <w:lvlText w:val="\u25AA"/>
+      <w:lvlJc w:val="left"/>
+      <w:pPr><w:ind w:left="2160" w:hanging="360"/></w:pPr>
+      <w:rPr><w:rFonts w:ascii="${FONT_SANS}" w:hAnsi="${FONT_SANS}"/></w:rPr>
+    </w:lvl>
+  </w:abstractNum>
+  <w:abstractNum w:abstractNumId="1">
+    <w:multiLevelType w:val="hybridMultilevel"/>
+    <w:lvl w:ilvl="0">
+      <w:start w:val="1"/>
+      <w:numFmt w:val="decimal"/>
+      <w:lvlText w:val="%1."/>
+      <w:lvlJc w:val="left"/>
+      <w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>
+    </w:lvl>
+    <w:lvl w:ilvl="1">
+      <w:start w:val="1"/>
+      <w:numFmt w:val="lowerLetter"/>
+      <w:lvlText w:val="%2."/>
+      <w:lvlJc w:val="left"/>
+      <w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr>
+    </w:lvl>
+    <w:lvl w:ilvl="2">
+      <w:start w:val="1"/>
+      <w:numFmt w:val="lowerRoman"/>
+      <w:lvlText w:val="%3."/>
+      <w:lvlJc w:val="left"/>
+      <w:pPr><w:ind w:left="2160" w:hanging="360"/></w:pPr>
+    </w:lvl>
+  </w:abstractNum>
+  <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+  <w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>
+</w:numbering>`;
+}
+async function convertTexToNativeDocx(options) {
+  const resolvedTex = path10.resolve(options.texPath);
+  const resolvedOut = path10.resolve(options.outputPath);
+  if (!fs8.existsSync(resolvedTex)) {
+    throw new Error(`TeX file not found: ${resolvedTex}`);
+  }
+  const rawTex = await fsp5.readFile(resolvedTex, "utf8");
+  const cleanedTex = stripCommentsPreservingListings(rawTex);
+  const meta = parsePreamble(cleanedTex);
+  const docStartMatch = cleanedTex.match(/\\begin\{document\}/);
+  const docEndIdx = cleanedTex.lastIndexOf("\\end{document}");
+  const bodyTex = docStartMatch && docStartMatch.index !== void 0 ? cleanedTex.slice(
+    docStartMatch.index + docStartMatch[0].length,
+    docEndIdx !== -1 ? docEndIdx : void 0
+  ) : cleanedTex;
+  const isCompact = meta.mode === "compact";
+  const marginLR = isCompact ? 1123 : 1440;
+  const marginTop = isCompact ? 2131 : 2232;
+  const marginBottom = isCompact ? 1613 : 1699;
+  const contentWidthTwips = A4_WIDTH_TWIPS - marginLR * 2;
+  const ctx = {
+    meta,
+    texDir: path10.dirname(resolvedTex),
+    assetsDir: path10.resolve(options.assetsDir),
+    stylesDir: path10.resolve(options.stylesDir),
+    contentWidthTwips,
+    sectionCount: 0,
+    subsectionCount: 0,
+    tableCount: 0,
+    figureCount: 0,
+    listingCount: 0,
+    nextDrawingId: 100,
+    media: []
+  };
+  const bodyXml = await parseBodyToWordXml(bodyTex, ctx);
+  let headerPng = null;
+  let footerPng = null;
+  let headerHeightEmu = null;
+  let footerHeightEmu = null;
+  if (meta.letterhead) {
+    const hPath = path10.join(ctx.assetsDir, "header.png");
+    const fPath = path10.join(ctx.assetsDir, "footer.png");
+    if (fs8.existsSync(hPath)) {
+      headerPng = await fsp5.readFile(hPath);
+      const dims = readImageDimensions(headerPng, "png");
+      headerHeightEmu = Math.round(BANNER_WIDTH_EMU * dims.height / Math.max(1, dims.width));
+    }
+    if (fs8.existsSync(fPath)) {
+      footerPng = await fsp5.readFile(fPath);
+      const dims = readImageDimensions(footerPng, "png");
+      footerHeightEmu = Math.round(BANNER_WIDTH_EMU * dims.height / Math.max(1, dims.width));
+    }
+  }
+  const sectPrRefs = [
+    '<w:headerReference w:type="default" r:id="rIdHdr1"/>',
+    '<w:footerReference w:type="default" r:id="rIdFtr1"/>'
+  ];
+  if (meta.suppressFirstPageNum) {
+    sectPrRefs.push(
+      '<w:headerReference w:type="first" r:id="rIdHdr1"/>',
+      '<w:footerReference w:type="first" r:id="rIdFtr2"/>',
+      "<w:titlePg/>"
+    );
+  }
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+  <w:body>
+${bodyXml}
+    <w:sectPr>
+      ${sectPrRefs.join("\n      ")}
+      <w:pgSz w:w="${A4_WIDTH_TWIPS}" w:h="${A4_HEIGHT_TWIPS}"/>
+      <w:pgMar w:top="${marginTop}" w:right="${marginLR}" w:bottom="${marginBottom}" w:left="${marginLR}" w:header="284" w:footer="1190" w:gutter="0"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+  const docRels = [
+    '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
+    '<Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>',
+    '<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>',
+    '<Relationship Id="rIdHdr1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>',
+    '<Relationship Id="rIdFtr1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'
+  ];
+  if (meta.suppressFirstPageNum) {
+    docRels.push(
+      '<Relationship Id="rIdFtr2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer2.xml"/>'
+    );
+  }
+  for (const m of ctx.media) {
+    docRels.push(
+      `<Relationship Id="${m.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.fileName}"/>`
+    );
+  }
+  const extraExts = new Set(ctx.media.map((m) => m.ext));
+  const imageDefaults = [
+    '<Default Extension="png" ContentType="image/png"/>',
+    ...extraExts.has("jpg") || extraExts.has("jpeg") ? [
+      '<Default Extension="jpg" ContentType="image/jpeg"/>',
+      '<Default Extension="jpeg" ContentType="image/jpeg"/>'
+    ] : []
+  ];
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  ${imageDefaults.join("\n  ")}
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+  <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
+  <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>
+  <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
+  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
+  ${meta.suppressFirstPageNum ? '<Override PartName="/word/footer2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ""}
+</Types>`;
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+  const settingsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:updateFields w:val="true"/>
+</w:settings>`;
+  const entries = [
+    { name: "[Content_Types].xml", data: Buffer.from(contentTypesXml, "utf8"), compress: true },
+    { name: "_rels/.rels", data: Buffer.from(rootRelsXml, "utf8"), compress: true },
+    { name: "word/document.xml", data: Buffer.from(documentXml, "utf8"), compress: true },
+    {
+      name: "word/_rels/document.xml.rels",
+      data: Buffer.from(
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${docRels.join("\n  ")}
+</Relationships>`,
+        "utf8"
+      ),
+      compress: true
+    },
+    { name: "word/styles.xml", data: Buffer.from(buildStylesXml(meta.fontSizePt), "utf8"), compress: true },
+    { name: "word/numbering.xml", data: Buffer.from(buildNumberingXml(), "utf8"), compress: true },
+    { name: "word/settings.xml", data: Buffer.from(settingsXml, "utf8"), compress: true },
+    { name: "word/header1.xml", data: Buffer.from(buildHeaderXml(headerHeightEmu), "utf8"), compress: true },
+    {
+      name: "word/footer1.xml",
+      data: Buffer.from(
+        buildFooterXml(footerHeightEmu, meta.docCode, true, contentWidthTwips),
+        "utf8"
+      ),
+      compress: true
+    }
+  ];
+  if (headerPng) {
+    entries.push(
+      {
+        name: "word/_rels/header1.xml.rels",
+        data: Buffer.from(
+          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/header.png"/>
+</Relationships>`,
+          "utf8"
+        ),
+        compress: true
+      },
+      { name: "word/media/header.png", data: headerPng, compress: false }
+    );
+  }
+  if (footerPng) {
+    const ftrRelXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/footer.png"/>
+</Relationships>`;
+    entries.push(
+      { name: "word/_rels/footer1.xml.rels", data: Buffer.from(ftrRelXml, "utf8"), compress: true },
+      { name: "word/media/footer.png", data: footerPng, compress: false }
+    );
+    if (meta.suppressFirstPageNum) {
+      entries.push({
+        name: "word/_rels/footer2.xml.rels",
+        data: Buffer.from(ftrRelXml, "utf8"),
+        compress: true
+      });
+    }
+  }
+  if (meta.suppressFirstPageNum) {
+    entries.push({
+      name: "word/footer2.xml",
+      data: Buffer.from(
+        buildFooterXml(footerHeightEmu, meta.docCode, false, contentWidthTwips),
+        "utf8"
+      ),
+      compress: true
+    });
+  }
+  for (const m of ctx.media) {
+    entries.push({
+      name: `word/media/${m.fileName}`,
+      data: m.data,
+      compress: false
+    });
+  }
+  await fsp5.mkdir(path10.dirname(resolvedOut), { recursive: true });
+  await fsp5.writeFile(resolvedOut, createZipBuffer(entries));
+  return {
+    outputPath: resolvedOut,
+    mode: meta.mode,
+    sections: ctx.sectionCount,
+    tables: ctx.tableCount,
+    figures: ctx.figureCount
+  };
+}
+
+// src/commands/export.ts
+var VALID_ENGINES = [
+  "native",
+  "auto",
+  "word",
+  "pdf2docx",
+  "libreoffice"
+];
+function resolveWorkspaceDirs(targetFile) {
+  const workspaceRoot = findWorkspaceRoot(path11.dirname(targetFile));
+  const kitRoot = getKitRoot();
+  const stylesDir = workspaceRoot && fs9.existsSync(path11.join(workspaceRoot, "styles")) ? path11.join(workspaceRoot, "styles") : path11.join(kitRoot, "styles");
+  const assetsDir = workspaceRoot && fs9.existsSync(path11.join(workspaceRoot, "assets")) ? path11.join(workspaceRoot, "assets") : path11.join(kitRoot, "assets");
+  return { stylesDir, assetsDir };
+}
+function defaultDocxPath(sourcePath, exact) {
+  const dir = path11.dirname(sourcePath);
+  const base = path11.basename(sourcePath, path11.extname(sourcePath));
+  return path11.join(dir, exact ? `${base}-exact.docx` : `${base}.docx`);
 }
 async function runExportCommand(fileArg, options) {
   const exact = Boolean(options.exact);
@@ -1514,7 +3771,7 @@ async function runExportCommand(fileArg, options) {
   if (Number.isNaN(dpi) || dpi < 72 || dpi > 600) {
     throw new Error("--dpi must be a number between 72 and 600.");
   }
-  const rawEngine = (options.engine ?? "auto").toLowerCase();
+  const rawEngine = (options.engine ?? "native").toLowerCase();
   if (!VALID_ENGINES.includes(rawEngine)) {
     throw new Error(
       `Unknown --engine "${options.engine}". Valid options: ${VALID_ENGINES.join(", ")}`
@@ -1535,7 +3792,7 @@ async function runExportCommand(fileArg, options) {
       throw new Error("Cannot use --output together with --all.");
     }
   } else if (fileArg) {
-    targets = [path10.resolve(fileArg)];
+    targets = [path11.resolve(fileArg)];
   } else {
     const workspaceRoot = findWorkspaceRoot();
     if (workspaceRoot) {
@@ -1549,20 +3806,44 @@ async function runExportCommand(fileArg, options) {
   }
   let failures = 0;
   for (const target of targets) {
-    const ext = path10.extname(target).toLowerCase();
-    const relTarget = path10.relative(process.cwd(), target) || target;
+    const ext = path11.extname(target).toLowerCase();
+    const relTarget = path11.relative(process.cwd(), target) || target;
+    const { stylesDir, assetsDir } = resolveWorkspaceDirs(target);
+    if (!exact && ext === ".tex" && (rawEngine === "native" || rawEngine === "auto")) {
+      const outPath2 = options.output ? path11.resolve(options.output) : defaultDocxPath(target, false);
+      const relOut2 = path11.relative(process.cwd(), outPath2) || outPath2;
+      console.log(pc4.bold(`Exporting ${relOut2} [editable native Word]...`));
+      try {
+        const res = await convertTexToNativeDocx({
+          texPath: target,
+          outputPath: outPath2,
+          assetsDir,
+          stylesDir
+        });
+        console.log(
+          pc4.green(`  [OK] ${relOut2}`) + pc4.dim(
+            ` (native editable .docx | mode=${res.mode}, ${res.sections} section(s), ${res.tables} table(s), ${res.figures} figure(s))`
+          )
+        );
+      } catch (err) {
+        failures++;
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(pc4.red(`  [FAIL] ${message}`));
+      }
+      continue;
+    }
     let pdfPath = target;
     if (ext === ".tex") {
-      const candidatePdf = path10.join(
-        path10.dirname(target),
-        `${path10.basename(target, ext)}.pdf`
+      const candidatePdf = path11.join(
+        path11.dirname(target),
+        `${path11.basename(target, ext)}.pdf`
       );
-      const shouldBuild = options.build !== false || !fs8.existsSync(candidatePdf);
+      const shouldBuild = options.build !== false || !fs9.existsSync(candidatePdf);
       if (shouldBuild) {
         console.log(pc4.bold(`Compiling ${relTarget} (2-pass pdfLaTeX)...`));
         const buildResult = await compileTexFile({
           texFile: target,
-          stylesDir: resolveStylesDir(target),
+          stylesDir,
           passes: 2,
           clean: Boolean(options.clean)
         });
@@ -1585,11 +3866,12 @@ async function runExportCommand(fileArg, options) {
       );
       continue;
     }
-    const outPath = options.output ? path10.resolve(options.output) : defaultDocxPath(pdfPath, exact);
-    const relOut = path10.relative(process.cwd(), outPath) || outPath;
-    const modeLabel = exact ? `exact 1:1 (${dpi} DPI)` : `editable (${rawEngine})`;
+    const outPath = options.output ? path11.resolve(options.output) : defaultDocxPath(pdfPath, exact);
+    const relOut = path11.relative(process.cwd(), outPath) || outPath;
+    const effectiveEngine = rawEngine === "native" ? "auto" : rawEngine;
+    const modeLabel = exact ? `exact 1:1 (${dpi} DPI)` : `editable (${effectiveEngine})`;
     console.log(pc4.bold(`Exporting ${relOut} [${modeLabel}]...`));
-    if (!exact && process.platform === "win32" && (rawEngine === "auto" || rawEngine === "word")) {
+    if (!exact && process.platform === "win32" && (effectiveEngine === "auto" || effectiveEngine === "word")) {
       console.log(
         pc4.dim(
           `  (First time only: if Microsoft Word shows a PDF conversion dialog, click OK and check "Don't show this message again".)`
@@ -1602,7 +3884,7 @@ async function runExportCommand(fileArg, options) {
         outputPath: outPath,
         exact,
         dpi,
-        engine: rawEngine
+        engine: effectiveEngine
       });
       const pagesInfo = result.pageCount ? `, ${result.pageCount} page(s)` : "";
       console.log(
@@ -1620,7 +3902,7 @@ async function runExportCommand(fileArg, options) {
 }
 
 // src/commands/init.ts
-import path11 from "path";
+import path12 from "path";
 import * as p2 from "@clack/prompts";
 import pc5 from "picocolors";
 function exitIfCancelled(value) {
@@ -1654,8 +3936,8 @@ async function runInitCommand(directoryArg, options) {
       );
     }
   }
-  const targetDir = path11.resolve(process.cwd(), targetDirInput);
-  const defaultProjectName = options.name ?? path11.basename(targetDir);
+  const targetDir = path12.resolve(process.cwd(), targetDirInput);
+  const defaultProjectName = options.name ?? path12.basename(targetDir);
   let projectName = defaultProjectName;
   if (!isNonInteractive && !options.name) {
     projectName = exitIfCancelled(
@@ -1791,7 +4073,7 @@ async function runInitCommand(directoryArg, options) {
     force: options.force
   });
   s?.stop("MICTO workspace created.");
-  const relDir = path11.relative(process.cwd(), result.targetDir) || ".";
+  const relDir = path12.relative(process.cwd(), result.targetDir) || ".";
   const docLines = result.createdDocs.map(
     (d) => `  ${pc5.cyan(d.docCode)}  docs/${d.slug}/main.tex  ${pc5.dim(`(${d.template.label})`)}`
   ).join("\n");
@@ -1816,12 +4098,12 @@ async function runInitCommand(directoryArg, options) {
 }
 
 // src/commands/lint.ts
-import path12 from "path";
+import path13 from "path";
 import pc6 from "picocolors";
 async function runLintCommand(fileArg, options) {
   const targets = [];
   if (fileArg && !options.all) {
-    targets.push(path12.resolve(process.cwd(), fileArg));
+    targets.push(path13.resolve(process.cwd(), fileArg));
   } else {
     const workspaceRoot = findWorkspaceRoot();
     if (!workspaceRoot) {
@@ -1839,7 +4121,7 @@ async function runLintCommand(fileArg, options) {
   let totalWarnings = 0;
   for (const file of targets) {
     const result = await lintTexFile(file);
-    const rel = path12.relative(process.cwd(), result.file) || result.file;
+    const rel = path13.relative(process.cwd(), result.file) || result.file;
     if (result.issues.length === 0) {
       console.log(`${pc6.green("PASS")} ${rel}`);
       continue;
@@ -1930,7 +4212,7 @@ program.command("add [template] [name]").description("Scaffold a new document in
 program.command("build [file]").description("Compile a MICTO LaTeX document (or all docs/) cleanly with 2-pass pdfLaTeX").option("-a, --all", "Compile all .tex files under docs/").option("-c, --clean", "Remove auxiliary LaTeX build files after compilation").option("--passes <count>", "Number of pdfLaTeX passes (default: 2)", "2").option("-w, --watch", "Watch the target .tex file and recompile on save").action(async (file, opts) => {
   await runBuildCommand(file, opts);
 });
-program.command("export [file]").description("Export a MICTO document (.tex or .pdf) to Word (.docx): editable via MS Word/pdf2docx/LibreOffice or exact 1:1 visual pages").option("-a, --all", "Export all .tex files under docs/").option("-o, --output <path>", "Custom output .docx path (single-file mode)").option("--exact", "Produce exact 1:1 pixel-identical A4 .docx pages (non-editable 300 DPI images)").option("--dpi <number>", "Raster DPI for --exact mode (default: 300)", "300").option("--engine <engine>", "Editable converter engine: auto, word, pdf2docx, libreoffice", "auto").option("--no-build", "Skip pdfLaTeX build and reuse existing .pdf").option("-c, --clean", "Remove auxiliary LaTeX files after compiling").action(async (file, opts) => {
+program.command("export [file]").description("Export a MICTO document (.tex or .pdf) to Word (.docx): native editable Word by default, or --exact 1:1 visual pages").option("-a, --all", "Export all .tex files under docs/").option("-o, --output <path>", "Custom output .docx path (single-file mode)").option("--exact", "Produce exact 1:1 pixel-identical A4 .docx pages (non-editable 300 DPI images)").option("--dpi <number>", "Raster DPI for --exact mode (default: 300)", "300").option("--engine <engine>", "Editable converter engine: native (default), word, pdf2docx, libreoffice", "native").option("--no-build", "Skip pdfLaTeX build and reuse existing .pdf (PDF-backed modes only)").option("-c, --clean", "Remove auxiliary LaTeX files after compiling").action(async (file, opts) => {
   await runExportCommand(file, opts);
 });
 program.command("lint [file]").description("Check .tex files for leftover \\note{}, [TBD], or unfilled template placeholders").option("-a, --all", "Lint all .tex files under docs/").option("--strict", "Exit with non-zero code on warnings as well as errors").action(async (file, opts) => {

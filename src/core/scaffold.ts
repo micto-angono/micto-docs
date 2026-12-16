@@ -182,7 +182,7 @@ micto build docs/<slug>/main.tex --clean
 # Compile all documents in docs/
 micto build --all --clean
 
-# Export to editable Word (.docx via Microsoft Word PDF reflow)
+# Export to native editable Word (.docx with MICTO letterhead/footer, editable tables & text)
 micto export docs/<slug>/main.tex
 
 # Export to exact 1:1 pixel-identical Word (.docx, 300 DPI non-editable pages)
