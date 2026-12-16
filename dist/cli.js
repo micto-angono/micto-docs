@@ -1634,14 +1634,13 @@ function makeRunProps(style, baseHalfPt) {
   const font = style.mono ? FONT_MONO : FONT_SANS;
   const size = style.sizeHalfPt ?? baseHalfPt;
   const parts = [
-    `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/>`,
-    `<w:sz w:val="${size}"/>`,
-    `<w:szCs w:val="${size}"/>`
+    `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/>`
   ];
-  if (style.bold) parts.push("<w:b/>");
-  if (style.italic) parts.push("<w:i/>");
-  if (style.underline) parts.push('<w:u w:val="single"/>');
+  if (style.bold) parts.push("<w:b/>", "<w:bCs/>");
+  if (style.italic) parts.push("<w:i/>", "<w:iCs/>");
   if (style.color) parts.push(`<w:color w:val="${style.color}"/>`);
+  parts.push(`<w:sz w:val="${size}"/>`, `<w:szCs w:val="${size}"/>`);
+  if (style.underline) parts.push('<w:u w:val="single"/>');
   if (style.mono) parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${COLORS.CodeBg}"/>`);
   return `<w:rPr>${parts.join("")}</w:rPr>`;
 }
@@ -1905,13 +1904,13 @@ function renderInlineRuns(tex, baseStyle, baseHalfPt) {
     }
     if (cmd === "footnotesize" || cmd === "scriptsize" || cmd === "tiny") {
       flushText();
-      curStyle = { ...curStyle, sizeHalfPt: Math.max(15, baseHalfPt - 4) };
+      curStyle = { ...curStyle, sizeHalfPt: Math.max(18, baseHalfPt - 2) };
       i = pos;
       continue;
     }
     if (cmd === "small") {
       flushText();
-      curStyle = { ...curStyle, sizeHalfPt: Math.max(16, baseHalfPt - 2) };
+      curStyle = { ...curStyle, sizeHalfPt: Math.max(19, baseHalfPt - 2) };
       i = pos;
       continue;
     }
@@ -2268,11 +2267,14 @@ function renderLatexTable(colSpec, tableBody, ctx, fontSizeHalfPt, overrideBorde
     const trPr = `<w:trPr><w:cantSplit/>${isHeaderRow ? "<w:tblHeader/>" : ""}</w:trPr>`;
     xmlRows.push(`<w:tr>${trPr}${xmlCells.join("")}</w:tr>`);
   }
+  if (xmlRows.length === 0) {
+    return "";
+  }
   return `<w:tbl>
     <w:tblPr>
       <w:tblW w:w="${ctx.contentWidthTwips}" w:type="dxa"/>
-      <w:tblLayout w:type="fixed"/>
       ${tblBorders}
+      <w:tblLayout w:type="fixed"/>
       <w:tblCellMar>
         <w:top w:w="80" w:type="dxa"/>
         <w:left w:w="110" w:type="dxa"/>
@@ -2286,7 +2288,7 @@ function renderLatexTable(colSpec, tableBody, ctx, fontSizeHalfPt, overrideBorde
 }
 function renderCalloutBox(kind, title, bodyTex, ctx) {
   const palette = kind === "alert" ? { bg: COLORS.AlertRedBg, border: COLORS.AlertRed, titleBg: COLORS.AlertRedBg, titleColor: COLORS.AlertRed } : kind === "warn" ? { bg: COLORS.WarnAmberBg, border: COLORS.WarnAmber, titleBg: COLORS.WarnAmberBg, titleColor: COLORS.WarnAmber } : { bg: COLORS.MictoTint, border: COLORS.MictoBlue, titleBg: COLORS.MictoBlue, titleColor: "FFFFFF" };
-  const smallHalfPt = Math.max(16, ctx.meta.fontSizePt * 2 - 2);
+  const smallHalfPt = Math.max(19, ctx.meta.fontSizePt * 2 - 2);
   const { xml: titleRuns } = renderInlineRuns(title, { bold: true, color: palette.titleColor }, smallHalfPt);
   const titlePara = makeParagraph(titleRuns, { spaceBefore: 0, spaceAfter: 0, lineSpacing: 240 });
   const bodyParas = bodyTex.split(/\n\s*\n/).map((chunk) => chunk.trim()).filter(Boolean).map((chunk) => {
@@ -2296,7 +2298,6 @@ function renderCalloutBox(kind, title, bodyTex, ctx) {
   return `<w:tbl>
     <w:tblPr>
       <w:tblW w:w="${ctx.contentWidthTwips}" w:type="dxa"/>
-      <w:tblLayout w:type="fixed"/>
       <w:tblBorders>
         <w:top w:val="single" w:sz="6" w:space="0" w:color="${palette.border}"/>
         <w:left w:val="single" w:sz="18" w:space="0" w:color="${palette.border}"/>
@@ -2305,6 +2306,7 @@ function renderCalloutBox(kind, title, bodyTex, ctx) {
         <w:insideH w:val="single" w:sz="4" w:space="0" w:color="${palette.border}"/>
         <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
       </w:tblBorders>
+      <w:tblLayout w:type="fixed"/>
       <w:tblCellMar>
         <w:top w:w="90" w:type="dxa"/>
         <w:left w:w="140" w:type="dxa"/>
@@ -2350,7 +2352,7 @@ function renderCodeListing(caption, code, ctx) {
   }
   const trimmedCode = code.replace(/^\r?\n/, "").replace(/\r?\n$/, "");
   const codeLines = trimmedCode.split(/\r?\n/);
-  const codeHalfPt = 17;
+  const codeHalfPt = 18;
   const codeParas = codeLines.map((line) => {
     const run = makeTextRun(line.length > 0 ? line : " ", { mono: true }, codeHalfPt);
     return makeParagraph(run, { spaceBefore: 0, spaceAfter: 0, lineSpacing: 220 });
@@ -2358,13 +2360,13 @@ function renderCodeListing(caption, code, ctx) {
   blocks.push(`<w:tbl>
     <w:tblPr>
       <w:tblW w:w="${ctx.contentWidthTwips}" w:type="dxa"/>
-      <w:tblLayout w:type="fixed"/>
       <w:tblBorders>
         <w:top w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
         <w:left w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
         <w:bottom w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
         <w:right w:val="single" w:sz="4" w:space="0" w:color="${COLORS.RuleGray}"/>
       </w:tblBorders>
+      <w:tblLayout w:type="fixed"/>
       <w:tblCellMar>
         <w:top w:w="100" w:type="dxa"/>
         <w:left w:w="140" w:type="dxa"/>
@@ -2388,7 +2390,7 @@ function renderCodeListing(caption, code, ctx) {
 }
 function renderSignatoryCell(label, name, title, office, widthTwips, ctx) {
   const baseHalfPt = ctx.meta.fontSizePt * 2;
-  const smallHalfPt = Math.max(16, baseHalfPt - 2);
+  const smallHalfPt = Math.max(19, baseHalfPt - 2);
   const paras = [];
   if (label.trim()) {
     const { xml } = renderInlineRuns(label, {}, baseHalfPt);
@@ -2413,7 +2415,6 @@ function renderBorderlessTable(gridWidths, cellsXml, totalWidth) {
   return `<w:tbl>
     <w:tblPr>
       <w:tblW w:w="${totalWidth}" w:type="dxa"/>
-      <w:tblLayout w:type="fixed"/>
       <w:tblBorders>
         <w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>
         <w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>
@@ -2422,6 +2423,7 @@ function renderBorderlessTable(gridWidths, cellsXml, totalWidth) {
         <w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>
         <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
       </w:tblBorders>
+      <w:tblLayout w:type="fixed"/>
       <w:tblCellMar>
         <w:top w:w="0" w:type="dxa"/>
         <w:left w:w="0" w:type="dxa"/>
@@ -2655,7 +2657,7 @@ async function parseBodyToWordXml(bodyTex, ctx) {
           if (envName === "mictometa") {
             ctx.tableCount++;
             const metaSpec = "|P{0.18\\textwidth}|L|P{0.16\\textwidth}|P{0.24\\textwidth}|";
-            blocks.push(renderLatexTable(metaSpec, env.body, ctx, Math.max(16, baseHalfPt - 4), true));
+            blocks.push(renderLatexTable(metaSpec, env.body, ctx, Math.max(19, baseHalfPt - 2), true));
             blocks.push(makeParagraph("", { spaceBefore: 0, spaceAfter: 80 }));
             continue;
           }
@@ -2692,7 +2694,7 @@ async function parseBodyToWordXml(bodyTex, ctx) {
                 }
                 const specArg = readBraceArg(tabBody.body, ptr);
                 if (specArg) {
-                  const tblFont = /\\footnotesize\b/.test(inner) ? Math.max(16, baseHalfPt - 4) : /\\small\b/.test(inner) ? Math.max(18, baseHalfPt - 2) : Math.max(18, baseHalfPt - 2);
+                  const tblFont = /\\footnotesize\b/.test(inner) ? Math.max(19, baseHalfPt - 2) : Math.max(20, baseHalfPt - 2);
                   blocks.push(
                     renderLatexTable(specArg.value, tabBody.body.slice(specArg.nextPos), ctx, tblFont)
                   );
@@ -3051,18 +3053,46 @@ async function parseBodyToWordXml(bodyTex, ctx) {
     }
     if (cmd === "printmictocontents" || cmd === "tableofcontents") {
       flushParagraphs();
+      const tocEntries = [];
+      let secN = 0;
+      let subN = 0;
+      const headingRe = /\\(section|unnumberedsection|subsection|unnumberedsubsection)(\*?)\s*\{([^{}]+)\}/g;
+      for (const m of bodyTex.matchAll(headingRe)) {
+        const hCmd = m[1];
+        const isStar = m[2] === "*";
+        const rawTitle = m[3].trim();
+        if (hCmd === "section" || hCmd === "unnumberedsection") {
+          let label = rawTitle;
+          if (hCmd === "section" && !isStar) {
+            secN++;
+            subN = 0;
+            label = `${toRoman(secN)}.  ${rawTitle}`;
+          }
+          const { xml } = renderInlineRuns(label, { bold: true }, baseHalfPt);
+          tocEntries.push(makeParagraph(xml, { spaceBefore: 60, spaceAfter: 40, lineSpacing: 240 }));
+        } else {
+          let label = rawTitle;
+          if (hCmd === "subsection" && !isStar) {
+            subN++;
+            label = `${toAlpha(subN)}.  ${rawTitle}`;
+          }
+          const { xml } = renderInlineRuns(label, {}, Math.max(19, baseHalfPt - 1));
+          tocEntries.push(
+            makeParagraph(xml, { leftIndent: 540, spaceBefore: 0, spaceAfter: 30, lineSpacing: 240 })
+          );
+        }
+      }
       blocks.push(
         makeParagraph(
           makeTextRun("TABLE OF CONTENTS", { bold: true, color: COLORS.MictoBlueDark }, baseHalfPt + 2),
-          { align: "center", spaceBefore: 0, spaceAfter: 180, keepNext: true }
+          { align: "center", spaceBefore: 0, spaceAfter: 200, keepNext: true }
         ),
-        `<w:p>
-          <w:r><w:fldChar w:fldCharType="begin"/></w:r>
-          <w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r>
-          <w:r><w:fldChar w:fldCharType="separate"/></w:r>
-          <w:r>${makeRunProps({ italic: true, color: COLORS.TextMuted }, baseHalfPt)}<w:t>Right-click and choose "Update Field" in Microsoft Word to refresh Table of Contents page numbers.</w:t></w:r>
-          <w:r><w:fldChar w:fldCharType="end"/></w:r>
-        </w:p>`,
+        ...tocEntries.length > 0 ? tocEntries : [
+          makeParagraph(
+            makeTextRun("(Sections will appear here)", { italic: true, color: COLORS.TextMuted }, baseHalfPt),
+            { spaceBefore: 0, spaceAfter: 120 }
+          )
+        ],
         '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
       );
       i = afterCmd;
@@ -3271,7 +3301,7 @@ function buildHeaderXml(headerHeightEmu) {
     BANNER_MARGIN_EMU
   ) : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
   <w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${bannerRun}</w:p>
 </w:hdr>`;
 }
@@ -3300,7 +3330,7 @@ function buildFooterXml(footerHeightEmu, docCode, includePageNumbers, contentWid
       <w:r>${mutedProps}<w:t>1</w:t></w:r>
       <w:r>${mutedProps}<w:fldChar w:fldCharType="end"/></w:r>` : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
   <w:p>
     <w:pPr>
       <w:tabs><w:tab w:val="right" w:pos="${contentWidthTwips}"/></w:tabs>
@@ -3317,15 +3347,23 @@ function buildStylesXml(fontSizePt) {
   <w:docDefaults>
     <w:rPrDefault>
       <w:rPr>
-        <w:rFonts w:ascii="${FONT_SANS}" w:hAnsi="${FONT_SANS}" w:cs="${FONT_SANS}"/>
+        <w:rFonts w:ascii="${FONT_SANS}" w:hAnsi="${FONT_SANS}" w:eastAsia="${FONT_SANS}" w:cs="${FONT_SANS}"/>
         <w:sz w:val="${halfPt}"/>
         <w:szCs w:val="${halfPt}"/>
       </w:rPr>
     </w:rPrDefault>
+    <w:pPrDefault>
+      <w:pPr/>
+    </w:pPrDefault>
   </w:docDefaults>
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
     <w:qFormat/>
+    <w:rPr>
+      <w:rFonts w:ascii="${FONT_SANS}" w:hAnsi="${FONT_SANS}" w:eastAsia="${FONT_SANS}" w:cs="${FONT_SANS}"/>
+      <w:sz w:val="${halfPt}"/>
+      <w:szCs w:val="${halfPt}"/>
+    </w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/>
@@ -3333,7 +3371,7 @@ function buildStylesXml(fontSizePt) {
     <w:next w:val="Normal"/>
     <w:qFormat/>
     <w:pPr><w:outlineLvl w:val="0"/></w:pPr>
-    <w:rPr><w:b/><w:color w:val="${COLORS.MictoBlueDark}"/></w:rPr>
+    <w:rPr><w:b/><w:bCs/><w:color w:val="${COLORS.MictoBlueDark}"/><w:sz w:val="${halfPt}"/><w:szCs w:val="${halfPt}"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading2">
     <w:name w:val="heading 2"/>
@@ -3341,7 +3379,7 @@ function buildStylesXml(fontSizePt) {
     <w:next w:val="Normal"/>
     <w:qFormat/>
     <w:pPr><w:outlineLvl w:val="1"/></w:pPr>
-    <w:rPr><w:b/></w:rPr>
+    <w:rPr><w:b/><w:bCs/><w:sz w:val="${halfPt}"/><w:szCs w:val="${halfPt}"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading3">
     <w:name w:val="heading 3"/>
@@ -3349,7 +3387,7 @@ function buildStylesXml(fontSizePt) {
     <w:next w:val="Normal"/>
     <w:qFormat/>
     <w:pPr><w:outlineLvl w:val="2"/></w:pPr>
-    <w:rPr><w:b/><w:i/></w:rPr>
+    <w:rPr><w:b/><w:bCs/><w:i/><w:iCs/><w:sz w:val="${halfPt}"/><w:szCs w:val="${halfPt}"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="ListParagraph">
     <w:name w:val="List Paragraph"/>
@@ -3476,18 +3514,20 @@ async function convertTexToNativeDocx(options) {
   if (meta.suppressFirstPageNum) {
     sectPrRefs.push(
       '<w:headerReference w:type="first" r:id="rIdHdr1"/>',
-      '<w:footerReference w:type="first" r:id="rIdFtr2"/>',
-      "<w:titlePg/>"
+      '<w:footerReference w:type="first" r:id="rIdFtr2"/>'
     );
   }
+  const safeBodyXml = bodyXml.trimEnd().endsWith("</w:p>") ? bodyXml : `${bodyXml}
+<w:p/>`;
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
   <w:body>
-${bodyXml}
+${safeBodyXml}
     <w:sectPr>
       ${sectPrRefs.join("\n      ")}
       <w:pgSz w:w="${A4_WIDTH_TWIPS}" w:h="${A4_HEIGHT_TWIPS}"/>
       <w:pgMar w:top="${marginTop}" w:right="${marginLR}" w:bottom="${marginBottom}" w:left="${marginLR}" w:header="284" w:footer="1190" w:gutter="0"/>
+      ${meta.suppressFirstPageNum ? "<w:titlePg/>" : ""}
     </w:sectPr>
   </w:body>
 </w:document>`;
@@ -3535,7 +3575,9 @@ ${bodyXml}
 </Relationships>`;
   const settingsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:updateFields w:val="true"/>
+  <w:compat>
+    <w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>
+  </w:compat>
 </w:settings>`;
   const entries = [
     { name: "[Content_Types].xml", data: Buffer.from(contentTypesXml, "utf8"), compress: true },
