@@ -33,10 +33,12 @@ npx github:<org>/<repo> init my-project
 ### Option 3: Local Development / Testing Before Pushing
 ```powershell
 npm install
-npm run build
+npm run bundle
 npm link
 micto --help
 ```
+
+> **Note for maintainers:** `dist/cli.js` is committed to Git and `package.json` intentionally avoids `prepare`/`build` lifecycle scripts so `npm install -g github:<org>/<repo>` installs directly without triggering npm's git-dependency preparation step. Re-run `npm run bundle` and commit `dist/cli.js` whenever `src/` changes.
 
 ---
 
@@ -115,7 +117,8 @@ micto sync             # refresh styles/, assets/, AGENTS.md, .agents/skills/
 
 ```text
 micto-docs-template/
-├── package.json                      # CLI package ("bin": micto / micto-docs) + prepare build
+├── package.json                      # CLI package ("bin": micto / micto-docs)
+├── dist/cli.js                       # Prebuilt ESM CLI bundle (committed for direct GitHub install)
 ├── tsconfig.json / tsup.config.ts    # TypeScript + bundler config
 ├── src/
 │   ├── cli.ts                        # CLI entrypoint

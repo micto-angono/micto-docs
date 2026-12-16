@@ -1,6 +1,5 @@
-# Node / CLI build artifacts
+# Node / CLI artifacts (keep dist/cli.js committed for direct GitHub npm install -g)
 node_modules/
-dist/
 *.tgz
 
 # LaTeX build artifacts
