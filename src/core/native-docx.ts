@@ -625,6 +625,85 @@ function renderInlineRuns(
       i = pos;
       continue;
     }
+    if (cmd === 'rule') {
+      const liftOpt = readOptArg(tex, pos);
+      if (liftOpt) pos = liftOpt.nextPos;
+      const wArg = readBraceArg(tex, pos);
+      const hArg = wArg ? readBraceArg(tex, wArg.nextPos) : null;
+      i = hArg ? hArg.nextPos : wArg ? wArg.nextPos : pos;
+      continue;
+    }
+    if (cmd === 'fontsize' || cmd === 'addtolength') {
+      const a1 = readBraceArg(tex, pos);
+      const a2 = a1 ? readBraceArg(tex, a1.nextPos) : null;
+      i = a2 ? a2.nextPos : a1 ? a1.nextPos : pos;
+      continue;
+    }
+    if (cmd === 'raisebox') {
+      const lift = readBraceArg(tex, pos);
+      let p = lift ? lift.nextPos : pos;
+      const opt1 = readOptArg(tex, p);
+      if (opt1) p = opt1.nextPos;
+      const opt2 = readOptArg(tex, p);
+      if (opt2) p = opt2.nextPos;
+      const content = readBraceArg(tex, p);
+      if (content) {
+        flushText();
+        const inner = renderInlineRuns(content.value, curStyle, baseHalfPt);
+        xml += inner.xml;
+        i = content.nextPos;
+        continue;
+      }
+      i = p;
+      continue;
+    }
+    if (cmd === 'makebox' || cmd === 'framebox') {
+      let p = pos;
+      const opt1 = readOptArg(tex, p);
+      if (opt1) p = opt1.nextPos;
+      const opt2 = readOptArg(tex, p);
+      if (opt2) p = opt2.nextPos;
+      const content = readBraceArg(tex, p);
+      if (content) {
+        flushText();
+        const inner = renderInlineRuns(content.value, curStyle, baseHalfPt);
+        xml += inner.xml;
+        i = content.nextPos;
+        continue;
+      }
+      i = p;
+      continue;
+    }
+    if (cmd === 'resizebox') {
+      const a1 = readBraceArg(tex, pos);
+      const a2 = a1 ? readBraceArg(tex, a1.nextPos) : null;
+      const content = a2 ? readBraceArg(tex, a2.nextPos) : null;
+      if (content) {
+        flushText();
+        const inner = renderInlineRuns(content.value, curStyle, baseHalfPt);
+        xml += inner.xml;
+        i = content.nextPos;
+        continue;
+      }
+      i = a2 ? a2.nextPos : pos;
+      continue;
+    }
+    if (cmd === 'scalebox') {
+      const factor = readBraceArg(tex, pos);
+      let p = factor ? factor.nextPos : pos;
+      const opt = readOptArg(tex, p);
+      if (opt) p = opt.nextPos;
+      const content = readBraceArg(tex, p);
+      if (content) {
+        flushText();
+        const inner = renderInlineRuns(content.value, curStyle, baseHalfPt);
+        xml += inner.xml;
+        i = content.nextPos;
+        continue;
+      }
+      i = p;
+      continue;
+    }
     if (cmd === 'parbox') {
       const opt = readOptArg(tex, pos);
       if (opt) pos = opt.nextPos;
@@ -721,7 +800,10 @@ function renderInlineRuns(
       cmd === 'vfill' ||
       cmd === 'medskip' ||
       cmd === 'bigskip' ||
-      cmd === 'smallskip'
+      cmd === 'smallskip' ||
+      cmd === 'selectfont' ||
+      cmd === 'hrule' ||
+      cmd === 'hrulefill'
     ) {
       if (cmd === 'newline') {
         flushText();
@@ -844,15 +926,81 @@ function makeParagraph(runsXml: string, opts: ParagraphOpts = {}): string {
 function defaultBodyParagraphOpts(meta: DocMeta): ParagraphOpts {
   switch (meta.mode) {
     case 'letter':
-      return { spaceBefore: 0, spaceAfter: 160, lineSpacing: 240 };
+      return { align: 'both', spaceBefore: 0, spaceAfter: 160, lineSpacing: 240 };
     case 'compact':
-      return { spaceBefore: 0, spaceAfter: 80, lineSpacing: 268 };
+      return { align: 'both', spaceBefore: 0, spaceAfter: 80, lineSpacing: 268 };
     case 'formal':
-      return { spaceBefore: 0, spaceAfter: 0, lineSpacing: 480, firstLineIndent: 567 };
+      return { align: 'both', spaceBefore: 0, spaceAfter: 0, lineSpacing: 480, firstLineIndent: 567 };
     case 'report':
     default:
-      return { spaceBefore: 0, spaceAfter: 120, lineSpacing: 288 };
+      return { align: 'both', spaceBefore: 0, spaceAfter: 120, lineSpacing: 288 };
   }
+}
+
+/**
+ * Detects a standalone LaTeX horizontal rule paragraph such as:
+ *   \noindent\textcolor{MictoBlue}{\rule{\textwidth}{0.9pt}}
+ *   {\color{RuleGray}\rule{0.82\textwidth}{0.7pt}}
+ *   \rule{\textwidth}{1pt}
+ *   \hrule
+ * and converts it into a clean native Word horizontal divider line.
+ */
+function tryRenderStandaloneRule(trimmed: string): string | null {
+  const withoutNoIndent = trimmed
+    .replace(/^\\noindent\s*/, '')
+    .replace(/\\par\s*$/, '')
+    .trim();
+
+  if (withoutNoIndent === '\\hrule' || withoutNoIndent === '\\hrulefill') {
+    return makeParagraph('', {
+      spaceBefore: 40,
+      spaceAfter: 120,
+      bottomBorder: { color: COLORS.RuleGray!, sz: 6 }
+    });
+  }
+
+  // Match \textcolor{Color}{\rule[opt]{width}{thickness}}
+  const tcRule = withoutNoIndent.match(
+    /^\\textcolor\{([^}]+)\}\s*\{\s*\\rule(?:\[[^\]]*\])?\{[^}]*\}\{([^}]*)\}\s*\}$/
+  );
+  // Match {\color{Color}\rule[opt]{width}{thickness}}
+  const colRule = withoutNoIndent.match(
+    /^\{\s*\\color\{([^}]+)\}\s*\\rule(?:\[[^\]]*\])?\{[^}]*\}\{([^}]*)\}\s*\}$/
+  );
+  // Match bare \rule[opt]{width}{thickness}
+  const bareRule = withoutNoIndent.match(
+    /^\\rule(?:\[[^\]]*\])?\{[^}]*\}\{([^}]*)\}$/
+  );
+
+  let colorName: string | undefined;
+  let thicknessStr: string | undefined;
+
+  if (tcRule) {
+    colorName = tcRule[1];
+    thicknessStr = tcRule[2];
+  } else if (colRule) {
+    colorName = colRule[1];
+    thicknessStr = colRule[2];
+  } else if (bareRule) {
+    thicknessStr = bareRule[1];
+  } else {
+    return null;
+  }
+
+  const color = resolveColor(colorName) ?? COLORS.RuleGray!;
+  const ptMatch = thicknessStr?.match(/([\d.]+)\s*pt/i);
+  const mmMatch = thicknessStr?.match(/([\d.]+)\s*mm/i);
+  let ptVal = 0.8;
+  if (ptMatch?.[1]) ptVal = Number(ptMatch[1]);
+  else if (mmMatch?.[1]) ptVal = Number(mmMatch[1]) * 2.835;
+  // OOXML border sz is in 1/8 pt increments (min 4 = 0.5pt, max 24 = 3pt)
+  const sz = Math.max(4, Math.min(24, Math.round(ptVal * 8)));
+
+  return makeParagraph('', {
+    spaceBefore: 40,
+    spaceAfter: 120,
+    bottomBorder: { color, sz }
+  });
 }
 
 function renderPlainParagraph(
@@ -863,7 +1011,15 @@ function renderPlainParagraph(
 ): string {
   const trimmed = tex.trim();
   if (!trimmed) return '';
+
+  const ruleXml = tryRenderStandaloneRule(trimmed);
+  if (ruleXml) return ruleXml;
+
   const hasNoIndent = /^\\noindent\b/.test(trimmed);
+  const hasCentering = /\\centering\b/.test(trimmed);
+  const hasRaggedRight = /\\raggedright\b/.test(trimmed);
+  const hasRaggedLeft = /\\raggedleft\b/.test(trimmed);
+
   const baseHalfPt = ctx.meta.fontSizePt * 2;
   const { xml, hasRightTab } = renderInlineRuns(trimmed, baseStyle, baseHalfPt);
   if (!xml) return '';
@@ -877,6 +1033,12 @@ function renderPlainParagraph(
   }
   if (hasRightTab) {
     opts.rightTabPos = ctx.contentWidthTwips;
+    if (!overrideOpts.align) opts.align = 'left';
+  }
+  if (!overrideOpts.align) {
+    if (hasCentering) opts.align = 'center';
+    else if (hasRaggedLeft) opts.align = 'right';
+    else if (hasRaggedRight) opts.align = 'left';
   }
   return makeParagraph(xml, opts);
 }
@@ -1156,6 +1318,10 @@ function renderLatexTable(
     return '';
   }
 
+  const cellMarLeft = hasBorders ? 110 : 0;
+  const cellMarRight = hasBorders ? 110 : 80;
+  const cellMarTB = hasBorders ? 80 : 50;
+
   // Strict ECMA-376 CT_TblPr sequence: tblW -> tblBorders -> tblLayout -> tblCellMar
   return `<w:tbl>
     <w:tblPr>
@@ -1163,10 +1329,10 @@ function renderLatexTable(
       ${tblBorders}
       <w:tblLayout w:type="fixed"/>
       <w:tblCellMar>
-        <w:top w:w="80" w:type="dxa"/>
-        <w:left w:w="110" w:type="dxa"/>
-        <w:bottom w:w="80" w:type="dxa"/>
-        <w:right w:w="110" w:type="dxa"/>
+        <w:top w:w="${cellMarTB}" w:type="dxa"/>
+        <w:left w:w="${cellMarLeft}" w:type="dxa"/>
+        <w:bottom w:w="${cellMarTB}" w:type="dxa"/>
+        <w:right w:w="${cellMarRight}" w:type="dxa"/>
       </w:tblCellMar>
     </w:tblPr>
     <w:tblGrid>${gridCols}</w:tblGrid>
@@ -1197,7 +1363,7 @@ function renderCalloutBox(
     .filter(Boolean)
     .map((chunk) => {
       const { xml } = renderInlineRuns(chunk, {}, smallHalfPt);
-      return makeParagraph(xml, { spaceBefore: 0, spaceAfter: 60, lineSpacing: 260 });
+      return makeParagraph(xml, { align: 'both', spaceBefore: 0, spaceAfter: 60, lineSpacing: 260 });
     })
     .join('\n');
 
@@ -1544,6 +1710,7 @@ function renderListItems(
         blocks.push(
           makeParagraph(xml, {
             styleId: 'ListParagraph',
+            align: 'both',
             numId,
             ilvl: level,
             spaceBefore: 0,
@@ -1562,6 +1729,7 @@ function renderListItems(
       blocks.push(
         makeParagraph(xml, {
           styleId: 'ListParagraph',
+          align: 'both',
           numId,
           ilvl: level,
           spaceBefore: 0,
@@ -1743,6 +1911,7 @@ async function parseBodyToWordXml(bodyTex: string, ctx: BuildContext): Promise<s
               if (xml) {
                 blocks.push(
                   makeParagraph(xml, {
+                    align: 'both',
                     leftIndent: 720,
                     hangingIndent: 720,
                     spaceBefore: 0,
@@ -1862,9 +2031,45 @@ async function parseBodyToWordXml(bodyTex: string, ctx: BuildContext): Promise<s
             continue;
           }
 
-          if (envName === 'center' || envName === 'singlespace') {
+          if (envName === 'center') {
+            const innerChunks = env.body
+              .split(/\n\s*\n/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+            for (const chunk of innerChunks) {
+              const pXml = renderPlainParagraph(chunk, ctx, { align: 'center', firstLineIndent: 0 });
+              if (pXml) blocks.push(pXml);
+            }
+            continue;
+          }
+
+          if (envName === 'singlespace') {
             const innerXml = await parseBodyToWordXml(env.body, ctx);
             blocks.push(innerXml);
+            continue;
+          }
+
+          if (envName === 'minipage') {
+            let ptr = 0;
+            const posOpt = readOptArg(env.body, ptr);
+            if (posOpt) ptr = posOpt.nextPos;
+            const wArg = readBraceArg(env.body, ptr);
+            if (wArg) ptr = wArg.nextPos;
+            const innerXml = await parseBodyToWordXml(env.body.slice(ptr), ctx);
+            blocks.push(innerXml);
+            continue;
+          }
+
+          if (envName === 'tcolorbox') {
+            let inner = env.body;
+            let boxTitle = '';
+            const opt = readOptArg(inner, 0);
+            if (opt) {
+              const tm = opt.value.match(/title\s*=\s*(?:\{([^}]*)\}|([^,\]]+))/);
+              boxTitle = (tm?.[1] ?? tm?.[2] ?? '').trim();
+              inner = inner.slice(opt.nextPos);
+            }
+            blocks.push(renderCalloutBox('info', boxTitle || 'Note', inner, ctx));
             continue;
           }
 
@@ -2676,9 +2881,11 @@ ${safeBodyXml}
 
   // Do NOT emit <w:updateFields w:val="true"/> — it triggers Word's
   // "This document contains fields that may refer to other files" warning on every open.
+  // <w:doNotExpandShiftReturn/> prevents Word from stretching lines ending with \\ in justified paragraphs.
   const settingsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:compat>
+    <w:doNotExpandShiftReturn/>
     <w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>
   </w:compat>
 </w:settings>`;
